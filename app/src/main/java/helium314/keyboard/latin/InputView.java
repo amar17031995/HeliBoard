@@ -8,16 +8,22 @@ package helium314.keyboard.latin;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
 
+import androidx.annotation.NonNull;
 import androidx.core.view.ViewKt;
 
 import helium314.keyboard.accessibility.AccessibilityUtils;
 import helium314.keyboard.keyboard.MainKeyboardView;
+import helium314.keyboard.keyboard.internal.RgbBorderConfig;
+import helium314.keyboard.keyboard.internal.RgbBorderRenderer;
+import helium314.keyboard.keyboard.internal.RgbBorderTarget;
 import helium314.keyboard.latin.common.ColorType;
 import helium314.keyboard.latin.settings.Settings;
 import helium314.keyboard.latin.suggestions.MoreSuggestionsView;
@@ -28,7 +34,11 @@ import kotlin.Unit;
 
 public final class InputView extends FrameLayout {
     private final Rect mInputViewRect = new Rect();
+    private final RectF mRgbBorderTargetRect = new RectF();
     private MainKeyboardView mMainKeyboardView;
+    private View mMainKeyboardFrame;
+    private View mKeyboardViewWrapper;
+    private RgbBorderRenderer mRgbBorderRenderer;
     private KeyboardTopPaddingForwarder mKeyboardTopPaddingForwarder;
     private MoreSuggestionsViewCanceler mMoreSuggestionsViewCanceler;
     private MotionEventForwarder<?, ?> mActiveForwarder;
@@ -43,6 +53,10 @@ public final class InputView extends FrameLayout {
         final SuggestionStripView suggestionStripView =
                 findViewById(R.id.suggestion_strip_view);
         mMainKeyboardView = findViewById(R.id.keyboard_view);
+        mMainKeyboardFrame = findViewById(R.id.main_keyboard_frame);
+        mKeyboardViewWrapper = findViewById(R.id.keyboard_view_wrapper);
+        mRgbBorderRenderer = new RgbBorderRenderer(this);
+        mRgbBorderRenderer.updateConfig(Settings.getValues().mRgbBorderConfig);
         mKeyboardTopPaddingForwarder = new KeyboardTopPaddingForwarder(
                 mMainKeyboardView, suggestionStripView);
         mMoreSuggestionsViewCanceler = new MoreSuggestionsViewCanceler(
@@ -106,8 +120,77 @@ public final class InputView extends FrameLayout {
         return mActiveForwarder.onTouchEvent(x, y, me);
     }
 
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (mRgbBorderRenderer != null) {
+            mRgbBorderRenderer.onAttachedToWindow();
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        if (mRgbBorderRenderer != null) {
+            mRgbBorderRenderer.onDetachedFromWindow();
+        }
+        super.onDetachedFromWindow();
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(final int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (mRgbBorderRenderer != null) {
+            mRgbBorderRenderer.onWindowVisibilityChanged(visibility);
+        }
+    }
+
+    @Override
+    protected void onVisibilityChanged(@NonNull final View changedView, final int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (mRgbBorderRenderer != null) {
+            mRgbBorderRenderer.onVisibilityChanged();
+        }
+    }
+
+    @Override
+    protected void dispatchDraw(@NonNull final Canvas canvas) {
+        super.dispatchDraw(canvas);
+        if (mRgbBorderRenderer == null || !mRgbBorderRenderer.isEnabled()) {
+            return;
+        }
+        final RgbBorderConfig config = mRgbBorderRenderer.getConfig();
+        final View targetView = config.getTarget() == RgbBorderTarget.KEYBOARD_AREA
+                ? mKeyboardViewWrapper
+                : mMainKeyboardFrame;
+        if (targetView != null && computeDescendantRect(targetView, mRgbBorderTargetRect)) {
+            mRgbBorderRenderer.draw(canvas, mRgbBorderTargetRect);
+        }
+    }
+
+    private boolean computeDescendantRect(@NonNull final View descendant, @NonNull final RectF outRect) {
+        if (descendant.getVisibility() != View.VISIBLE || descendant.getWidth() <= 0 || descendant.getHeight() <= 0) {
+            return false;
+        }
+        float left = 0f;
+        float top = 0f;
+        View current = descendant;
+        while (current != this) {
+            left += current.getLeft() + current.getTranslationX();
+            top += current.getTop() + current.getTranslationY();
+            if (!(current.getParent() instanceof View parent)) {
+                return false;
+            }
+            current = parent;
+        }
+        outRect.set(left, top, left + descendant.getWidth(), top + descendant.getHeight());
+        return true;
+    }
+
     private Unit onNextLayout(View v) {
         Settings.getValues().mColors.setBackground(findViewById(R.id.main_keyboard_frame), ColorType.MAIN_BACKGROUND);
+        if (mRgbBorderRenderer != null) {
+            mRgbBorderRenderer.updateConfig(Settings.getValues().mRgbBorderConfig);
+        }
 
         // Work around inset application being unreliable
         requestApplyInsets();

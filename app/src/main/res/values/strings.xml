@@ -432,6 +432,14 @@
     <string name="custom_font">Set custom font from file</string>
     <!-- Title of the setting for adding / removing custom font file used only for emojis -->
     <string name="custom_emoji_font">Set custom emoji font from file</string>
+    <!-- Description shown when no custom font file is loaded -->
+    <string name="custom_font_default">Default system font</string>
+    <!-- Description shown when a custom font file is loaded without a recorded filename -->
+    <string name="custom_font_loaded">Custom font loaded</string>
+    <!-- Sample text rendered with the loaded custom font -->
+    <string name="custom_font_preview_sample">AaBbCc 0123 !?</string>
+    <!-- Sample emojis rendered with the loaded custom emoji font -->
+    <string name="custom_emoji_font_preview_sample">😀 🎉 ❤️ 🚀</string>
     <!-- Message when clearing recent emojis by long pressing the recents tab icon -->
     <string name="recent_emojis_cleared">Cleared recent emojis</string>
     <!-- Description for English (UK) keyboard subtype
@@ -719,6 +727,44 @@ New dictionary:
     <string name="theme_colors_night">Colors (night)</string>
     <!-- Option for choosing whether we use a theme that provides borders to keys -->
     <string name="key_borders">Key borders</string>
+    <!-- Option for enabling customizable animated RGB border lighting around the keyboard -->
+    <string name="rgb_border_lighting">RGB border lighting</string>
+    <!-- Option to open RGB border lighting customization screen -->
+    <string name="rgb_border_customize">Customize RGB border lighting</string>
+    <!-- Title for RGB border animation mode setting -->
+    <string name="rgb_border_mode">Lighting effect</string>
+    <!-- RGB border effect mode: rotating rainbow sweep -->
+    <string name="rgb_border_mode_rainbow">Rainbow</string>
+    <!-- RGB border effect mode: flowing horizontal spectrum wave -->
+    <string name="rgb_border_mode_wave">Wave</string>
+    <!-- RGB border effect mode: pulsing breathing glow -->
+    <string name="rgb_border_mode_breathing">Breathing</string>
+    <!-- RGB border effect mode: rotating gradient between two custom colors -->
+    <string name="rgb_border_mode_custom_gradient">Custom gradient</string>
+    <!-- RGB border effect mode: static single color border -->
+    <string name="rgb_border_mode_static">Static</string>
+    <!-- Title for RGB border target area setting -->
+    <string name="rgb_border_target">Border area</string>
+    <!-- RGB border target: entire keyboard frame including toolbar -->
+    <string name="rgb_border_target_full_frame">Entire keyboard frame</string>
+    <!-- RGB border target: key area only -->
+    <string name="rgb_border_target_keyboard_area">Keyboard area only</string>
+    <!-- Title for RGB border primary color picker -->
+    <string name="rgb_border_color_primary">Primary color</string>
+    <!-- Title for RGB border secondary color picker -->
+    <string name="rgb_border_color_secondary">Secondary color</string>
+    <!-- Title for RGB border stroke thickness slider -->
+    <string name="rgb_border_thickness">Border thickness</string>
+    <!-- Title for RGB border animation speed slider -->
+    <string name="rgb_border_speed">Animation speed</string>
+    <!-- Title for RGB border opacity slider -->
+    <string name="rgb_border_opacity">Opacity</string>
+    <!-- Title for RGB border corner radius slider -->
+    <string name="rgb_border_corner_radius">Corner radius</string>
+    <!-- Title for RGB border soft glow halo toggle -->
+    <string name="rgb_border_glow">Soft glow effect</string>
+    <!-- Action to reset all RGB border customization options to defaults -->
+    <string name="rgb_border_reset">Reset RGB border settings</string>
     <!-- Option for choosing whether the shift icon should be accent-colored in shift and caps lock modes -->
     <string name="accent_shifted_icon">Accented shift icon</string>
     <!-- Option for choosing auto day/night theme switch -->
