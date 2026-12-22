@@ -50,6 +50,16 @@ object Defaults {
     const val PREF_THEME_COLORS = KeyboardTheme.THEME_LIGHT
     const val PREF_THEME_COLORS_NIGHT = KeyboardTheme.THEME_DARK
     const val PREF_THEME_KEY_BORDERS = false
+    const val PREF_RGB_BORDER_ENABLED = false
+    const val PREF_RGB_BORDER_MODE = "rainbow"
+    const val PREF_RGB_BORDER_TARGET = "full_frame"
+    const val PREF_RGB_BORDER_COLOR = 0xFF00E5FF.toInt()
+    const val PREF_RGB_BORDER_COLOR_SECONDARY = 0xFFD500F9.toInt()
+    const val PREF_RGB_BORDER_THICKNESS = 3f
+    const val PREF_RGB_BORDER_SPEED = 1f
+    const val PREF_RGB_BORDER_OPACITY = 0.9f
+    const val PREF_RGB_BORDER_CORNER_RADIUS = 0f
+    const val PREF_RGB_BORDER_GLOW = true
     @JvmField
     val PREF_THEME_DAY_NIGHT = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
     const val PREF_CUSTOM_ICON_NAMES = ""

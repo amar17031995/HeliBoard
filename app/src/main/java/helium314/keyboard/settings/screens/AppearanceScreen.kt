@@ -42,8 +42,11 @@ import helium314.keyboard.settings.preferences.KeyboardScalePreference
 import helium314.keyboard.settings.preferences.TextInputPreference
 import helium314.keyboard.latin.utils.previewDark
 import androidx.core.content.edit
+import helium314.keyboard.keyboard.internal.RgbBorderMode
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.FoldableUtils
+import helium314.keyboard.latin.utils.NextScreenIcon
+import helium314.keyboard.settings.SettingsDestination
 import helium314.keyboard.settings.dialogs.ThreeButtonAlertDialog
 
 @Composable
@@ -63,6 +66,9 @@ fun AppearanceScreen(
         Settings.PREF_ACCENT_SHIFTED_ICON,
         Settings.PREF_CUSTOM_ICON_NAMES,
         Settings.PREF_THEME_KEY_BORDERS,
+        Settings.PREF_RGB_BORDER_ENABLED,
+        if (prefs.getBoolean(Settings.PREF_RGB_BORDER_ENABLED, Defaults.PREF_RGB_BORDER_ENABLED))
+            SettingsWithoutKey.RGB_BORDER_SETTINGS else null,
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
             Settings.PREF_THEME_DAY_NIGHT else null,
         Settings.PREF_THEME_COLORS,
@@ -197,6 +203,26 @@ fun createAppearanceSettings(context: Context) = listOf(
     Setting(context, Settings.PREF_THEME_KEY_BORDERS, R.string.key_borders) {
         SwitchPreference(it, Defaults.PREF_THEME_KEY_BORDERS) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
     },
+    Setting(context, SettingsWithoutKey.RGB_BORDER_SETTINGS, R.string.rgb_border_customize) { setting ->
+        val ctx = LocalContext.current
+        val prefs = ctx.prefs()
+        val b = (ctx.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()
+        if ((b?.value ?: 0) < 0)
+            Log.v("irrelevant", "stupid way to trigger recomposition on preference change")
+        val mode = RgbBorderMode.fromPrefValue(prefs.getString(Settings.PREF_RGB_BORDER_MODE, Defaults.PREF_RGB_BORDER_MODE))
+        val modeName = when (mode) {
+            RgbBorderMode.RAINBOW -> stringResource(R.string.rgb_border_mode_rainbow)
+            RgbBorderMode.WAVE -> stringResource(R.string.rgb_border_mode_wave)
+            RgbBorderMode.BREATHING -> stringResource(R.string.rgb_border_mode_breathing)
+            RgbBorderMode.CUSTOM_GRADIENT -> stringResource(R.string.rgb_border_mode_custom_gradient)
+            RgbBorderMode.STATIC -> stringResource(R.string.rgb_border_mode_static)
+        }
+        Preference(
+            name = setting.title,
+            description = modeName,
+            onClick = { SettingsDestination.navigateTo(SettingsDestination.RgbBorder) },
+        ) { NextScreenIcon() }
+    },
     Setting(context, Settings.PREF_THEME_DAY_NIGHT, R.string.day_night_mode, R.string.day_night_mode_summary) {
         SwitchPreference(it, Defaults.PREF_THEME_DAY_NIGHT) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
     },
@@ -307,7 +333,12 @@ fun createAppearanceSettings(context: Context) = listOf(
         TextInputPreference(it, Defaults.PREF_SPACE_BAR_TEXT)
     },
     Setting(context, SettingsWithoutKey.CUSTOM_FONT, R.string.custom_font) {
-        CustomFontPreference(it, Settings.getCustomFontFile(LocalContext.current), R.string.custom_font)
+        CustomFontPreference(
+            setting = it,
+            fontFile = Settings.getCustomFontFile(LocalContext.current),
+            title = R.string.custom_font,
+            namePrefKey = Settings.PREF_CUSTOM_FONT_NAME,
+        )
     },
     Setting(context, Settings.PREF_FONT_SCALE, R.string.prefs_font_scale) { setting ->
         SliderPreference(
@@ -328,7 +359,13 @@ fun createAppearanceSettings(context: Context) = listOf(
         ) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
     },
     Setting(context, SettingsWithoutKey.CUSTOM_EMOJI_FONT, R.string.custom_emoji_font) {
-        CustomFontPreference(it, Settings.getCustomEmojiFontFile(LocalContext.current), R.string.custom_emoji_font)
+        CustomFontPreference(
+            setting = it,
+            fontFile = Settings.getCustomEmojiFontFile(LocalContext.current),
+            title = R.string.custom_emoji_font,
+            namePrefKey = Settings.PREF_CUSTOM_EMOJI_FONT_NAME,
+            isEmojiFont = true,
+        )
     },
     Setting(context, Settings.PREF_EMOJI_FONT_SCALE, R.string.prefs_emoji_font_scale) { setting ->
         SliderPreference(

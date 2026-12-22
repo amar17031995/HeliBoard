@@ -64,6 +64,18 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public static final String PREF_USER_COLORS_PREFIX = "user_colors_";
     public static final String PREF_USER_ALL_COLORS_PREFIX = "user_all_colors_";
     public static final String PREF_USER_MORE_COLORS_PREFIX = "user_more_colors_";
+    public static final String PREF_RGB_BORDER_ENABLED = "rgb_border_enabled";
+    public static final String PREF_RGB_BORDER_MODE = "rgb_border_mode";
+    public static final String PREF_RGB_BORDER_TARGET = "rgb_border_target";
+    public static final String PREF_RGB_BORDER_COLOR = "rgb_border_color";
+    public static final String PREF_RGB_BORDER_COLOR_SECONDARY = "rgb_border_color_secondary";
+    public static final String PREF_RGB_BORDER_THICKNESS = "rgb_border_thickness";
+    public static final String PREF_RGB_BORDER_SPEED = "rgb_border_speed";
+    public static final String PREF_RGB_BORDER_OPACITY = "rgb_border_opacity";
+    public static final String PREF_RGB_BORDER_CORNER_RADIUS = "rgb_border_corner_radius";
+    public static final String PREF_RGB_BORDER_GLOW = "rgb_border_glow";
+    public static final String PREF_CUSTOM_FONT_NAME = "custom_font_name";
+    public static final String PREF_CUSTOM_EMOJI_FONT_NAME = "custom_emoji_font_name";
 
     public static final String PREF_CUSTOM_ICON_NAMES = "custom_icon_names";
     public static final String PREF_TOOLBAR_CUSTOM_KEY_CODES = "toolbar_custom_key_codes";
@@ -225,7 +237,8 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     private static boolean reloadOnChanged(String key) {
         return switch (key) {
             case PREF_LAST_SHOWN_EMOJI_CATEGORY_PAGE_ID, PREF_LAST_SHOWN_EMOJI_CATEGORY_ID, PREF_RECENT_EMOJIS,
-                 PREF_DONT_SHOW_MISSING_DICTIONARY_DIALOG, PREF_SELECTED_SUBTYPE -> false;
+                 PREF_DONT_SHOW_MISSING_DICTIONARY_DIALOG, PREF_SELECTED_SUBTYPE,
+                 PREF_CUSTOM_FONT_NAME, PREF_CUSTOM_EMOJI_FONT_NAME -> false;
             default -> !key.startsWith(PREF_SAVED_APP_SUBTYPE_PREFIX) && !key.startsWith("floating_pos");
         };
     }
