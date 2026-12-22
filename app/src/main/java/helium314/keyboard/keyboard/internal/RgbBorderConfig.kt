@@ -2,10 +2,12 @@
 package helium314.keyboard.keyboard.internal
 
 import android.content.SharedPreferences
+import android.os.SystemClock
 import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 enum class RgbBorderMode(val prefValue: String) {
@@ -13,7 +15,8 @@ enum class RgbBorderMode(val prefValue: String) {
     WAVE("wave"),
     BREATHING("breathing"),
     CUSTOM_GRADIENT("custom_gradient"),
-    STATIC("static");
+    STATIC("static"),
+    PER_KEY_GLOW("per_key_glow");
 
     val isAnimated: Boolean
         get() = this != STATIC
@@ -21,6 +24,40 @@ enum class RgbBorderMode(val prefValue: String) {
     companion object {
         @JvmStatic
         fun fromPrefValue(value: String?): RgbBorderMode =
+            entries.firstOrNull { it.prefValue == value } ?: RAINBOW
+    }
+}
+
+enum class RgbColorPalette(val prefValue: String) {
+    RAINBOW("rainbow"),
+    CYBERPUNK("cyberpunk"),
+    OCEAN_BLUE("ocean_blue"),
+    EMERALD("emerald"),
+    SUNSET("sunset"),
+    CUSTOM_SINGLE("custom_single");
+
+    /** Closed-loop color stops for this preset palette. */
+    fun resolveColors(primaryColor: Int): IntArray = when (this) {
+        RAINBOW -> RgbBorderConfig.RAINBOW_COLORS.copyOf()
+        CYBERPUNK -> RgbBorderConfig.CYBERPUNK_COLORS.copyOf()
+        OCEAN_BLUE -> RgbBorderConfig.OCEAN_BLUE_COLORS.copyOf()
+        EMERALD -> RgbBorderConfig.EMERALD_COLORS.copyOf()
+        SUNSET -> RgbBorderConfig.SUNSET_COLORS.copyOf()
+        CUSTOM_SINGLE -> intArrayOf(primaryColor, primaryColor)
+    }
+
+    /** Non-repeating swatch stops suitable for displaying the palette in UI. */
+    fun swatchColors(primaryColor: Int): IntArray = when (this) {
+        CUSTOM_SINGLE -> intArrayOf(primaryColor, primaryColor)
+        else -> {
+            val full = resolveColors(primaryColor)
+            if (full.size > 1) full.copyOf(full.size - 1) else full
+        }
+    }
+
+    companion object {
+        @JvmStatic
+        fun fromPrefValue(value: String?): RgbColorPalette =
             entries.firstOrNull { it.prefValue == value } ?: RAINBOW
     }
 }
@@ -39,6 +76,7 @@ enum class RgbBorderTarget(val prefValue: String) {
 data class RgbBorderConfig(
     val enabled: Boolean = Defaults.PREF_RGB_BORDER_ENABLED,
     val mode: RgbBorderMode = RgbBorderMode.fromPrefValue(Defaults.PREF_RGB_BORDER_MODE),
+    val palette: RgbColorPalette = RgbColorPalette.fromPrefValue(Defaults.PREF_RGB_COLOR_PALETTE),
     val target: RgbBorderTarget = RgbBorderTarget.fromPrefValue(Defaults.PREF_RGB_BORDER_TARGET),
     val primaryColor: Int = Defaults.PREF_RGB_BORDER_COLOR,
     val secondaryColor: Int = Defaults.PREF_RGB_BORDER_COLOR_SECONDARY,
@@ -47,6 +85,7 @@ data class RgbBorderConfig(
     val opacity: Float = Defaults.PREF_RGB_BORDER_OPACITY,
     val cornerRadiusDp: Float = Defaults.PREF_RGB_BORDER_CORNER_RADIUS,
     val glowEnabled: Boolean = Defaults.PREF_RGB_BORDER_GLOW,
+    val touchRippleEnabled: Boolean = Defaults.PREF_RGB_TOUCH_RIPPLE,
 ) {
     companion object {
         const val MIN_THICKNESS_DP = 1f
@@ -70,6 +109,43 @@ data class RgbBorderConfig(
             0xFFFF0040.toInt(),
         )
 
+        val CYBERPUNK_COLORS: IntArray = intArrayOf(
+            0xFFFF00A0.toInt(),
+            0xFFFF2A85.toInt(),
+            0xFF8A2BE2.toInt(),
+            0xFF00B8FF.toInt(),
+            0xFF00F5FF.toInt(),
+            0xFF7B2FF7.toInt(),
+            0xFFFF00A0.toInt(),
+        )
+
+        val OCEAN_BLUE_COLORS: IntArray = intArrayOf(
+            0xFF0047FF.toInt(),
+            0xFF0088FF.toInt(),
+            0xFF00D4FF.toInt(),
+            0xFF00FFC8.toInt(),
+            0xFF00A6E6.toInt(),
+            0xFF0047FF.toInt(),
+        )
+
+        val EMERALD_COLORS: IntArray = intArrayOf(
+            0xFF00A152.toInt(),
+            0xFF00E676.toInt(),
+            0xFF69F0AE.toInt(),
+            0xFF00E5B0.toInt(),
+            0xFF00C853.toInt(),
+            0xFF00A152.toInt(),
+        )
+
+        val SUNSET_COLORS: IntArray = intArrayOf(
+            0xFFFF1744.toInt(),
+            0xFFFF6D00.toInt(),
+            0xFFFFC400.toInt(),
+            0xFFFF4081.toInt(),
+            0xFFD50055.toInt(),
+            0xFFFF1744.toInt(),
+        )
+
         @JvmStatic
         fun clampThicknessDp(value: Float): Float =
             value.coerceIn(MIN_THICKNESS_DP, MAX_THICKNESS_DP)
@@ -90,28 +166,73 @@ data class RgbBorderConfig(
         fun cycleDurationMs(speed: Float): Long =
             (BASE_CYCLE_DURATION_MS / clampSpeed(speed)).roundToInt().toLong().coerceAtLeast(500L)
 
+        /** Shared clock-based animation phase in [0, 1) so border, per-key glow, and ripples stay in sync. */
+        @JvmStatic
+        @JvmOverloads
+        fun synchronizedPhase(speed: Float, uptimeMs: Long = SystemClock.uptimeMillis()): Float {
+            val cycle = cycleDurationMs(speed)
+            val mod = ((uptimeMs % cycle) + cycle) % cycle
+            return mod.toFloat() / cycle.toFloat()
+        }
+
         /** Smooth cosine wave in [0.25f, 1.0f] for breathing opacity modulation. */
         @JvmStatic
         fun breathingFactor(phase: Float): Float {
-            val normalized = phase - kotlin.math.floor(phase)
+            val normalized = phase - floor(phase)
             val wave = (1.0 - cos(normalized * 2.0 * PI)) * 0.5
             return (0.25f + 0.75f * wave.toFloat()).coerceIn(0.25f, 1f)
         }
 
         /** Closed-loop color array suitable for seamless sweep or repeating linear gradients. */
         @JvmStatic
-        fun gradientColors(mode: RgbBorderMode, primaryColor: Int, secondaryColor: Int): IntArray =
-            when (mode) {
-                RgbBorderMode.RAINBOW, RgbBorderMode.WAVE -> RAINBOW_COLORS.copyOf()
-                RgbBorderMode.CUSTOM_GRADIENT -> intArrayOf(
-                    primaryColor,
-                    interpolateColor(primaryColor, secondaryColor, 0.5f),
-                    secondaryColor,
-                    interpolateColor(secondaryColor, primaryColor, 0.5f),
-                    primaryColor,
-                )
-                RgbBorderMode.BREATHING, RgbBorderMode.STATIC -> intArrayOf(primaryColor, primaryColor)
+        @JvmOverloads
+        fun gradientColors(
+            mode: RgbBorderMode,
+            primaryColor: Int,
+            secondaryColor: Int,
+            palette: RgbColorPalette = RgbColorPalette.RAINBOW,
+        ): IntArray = when (mode) {
+            RgbBorderMode.CUSTOM_GRADIENT -> intArrayOf(
+                primaryColor,
+                interpolateColor(primaryColor, secondaryColor, 0.5f),
+                secondaryColor,
+                interpolateColor(secondaryColor, primaryColor, 0.5f),
+                primaryColor,
+            )
+            RgbBorderMode.RAINBOW,
+            RgbBorderMode.WAVE,
+            RgbBorderMode.PER_KEY_GLOW,
+            RgbBorderMode.BREATHING,
+            RgbBorderMode.STATIC -> palette.resolveColors(primaryColor)
+        }
+
+        /** Returns true when this config should render a single uniform color rather than a gradient shader. */
+        @JvmStatic
+        fun usesSolidColor(mode: RgbBorderMode, palette: RgbColorPalette): Boolean =
+            mode != RgbBorderMode.CUSTOM_GRADIENT && palette == RgbColorPalette.CUSTOM_SINGLE
+
+        /** Samples a color smoothly along a closed-loop color array at normalized [position] in any real range. */
+        @JvmStatic
+        fun sampleColor(colors: IntArray, position: Float): Int {
+            if (colors.isEmpty()) return Defaults.PREF_RGB_BORDER_COLOR
+            if (colors.size == 1) return colors[0]
+            val t = position - floor(position)
+            val scaled = t * (colors.size - 1)
+            val index = scaled.toInt().coerceIn(0, colors.size - 2)
+            val localT = scaled - index
+            return interpolateColor(colors[index], colors[index + 1], localT)
+        }
+
+        @JvmStatic
+        fun sampleActiveColor(config: RgbBorderConfig, position: Float): Int {
+            val colors = gradientColors(config.mode, config.primaryColor, config.secondaryColor, config.palette)
+            return if (config.mode == RgbBorderMode.BREATHING && usesSolidColor(config.mode, config.palette)) {
+                val blend = (breathingFactor(position) - 0.25f) / 0.75f
+                interpolateColor(config.secondaryColor, config.primaryColor, blend)
+            } else {
+                sampleColor(colors, position)
             }
+        }
 
         @JvmStatic
         fun interpolateColor(startColor: Int, endColor: Int, fraction: Float): Int {
@@ -131,10 +252,16 @@ data class RgbBorderConfig(
             return (a shl 24) or (r shl 16) or (g shl 8) or b
         }
 
+        /** Replaces the alpha channel of [color] with [alpha] in [0, 255]. */
+        @JvmStatic
+        fun withAlpha(color: Int, alpha: Int): Int =
+            (alpha.coerceIn(0, 255) shl 24) or (color and 0x00FFFFFF)
+
         @JvmStatic
         fun fromPreferences(prefs: SharedPreferences): RgbBorderConfig = RgbBorderConfig(
             enabled = prefs.getBoolean(Settings.PREF_RGB_BORDER_ENABLED, Defaults.PREF_RGB_BORDER_ENABLED),
             mode = RgbBorderMode.fromPrefValue(prefs.getString(Settings.PREF_RGB_BORDER_MODE, Defaults.PREF_RGB_BORDER_MODE)),
+            palette = RgbColorPalette.fromPrefValue(prefs.getString(Settings.PREF_RGB_COLOR_PALETTE, Defaults.PREF_RGB_COLOR_PALETTE)),
             target = RgbBorderTarget.fromPrefValue(prefs.getString(Settings.PREF_RGB_BORDER_TARGET, Defaults.PREF_RGB_BORDER_TARGET)),
             primaryColor = prefs.getInt(Settings.PREF_RGB_BORDER_COLOR, Defaults.PREF_RGB_BORDER_COLOR),
             secondaryColor = prefs.getInt(Settings.PREF_RGB_BORDER_COLOR_SECONDARY, Defaults.PREF_RGB_BORDER_COLOR_SECONDARY),
@@ -143,6 +270,7 @@ data class RgbBorderConfig(
             opacity = clampOpacity(prefs.getFloat(Settings.PREF_RGB_BORDER_OPACITY, Defaults.PREF_RGB_BORDER_OPACITY)),
             cornerRadiusDp = clampCornerRadiusDp(prefs.getFloat(Settings.PREF_RGB_BORDER_CORNER_RADIUS, Defaults.PREF_RGB_BORDER_CORNER_RADIUS)),
             glowEnabled = prefs.getBoolean(Settings.PREF_RGB_BORDER_GLOW, Defaults.PREF_RGB_BORDER_GLOW),
+            touchRippleEnabled = prefs.getBoolean(Settings.PREF_RGB_TOUCH_RIPPLE, Defaults.PREF_RGB_TOUCH_RIPPLE),
         )
     }
 }

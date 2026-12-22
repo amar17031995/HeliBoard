@@ -743,6 +743,22 @@ New dictionary:
     <string name="rgb_border_mode_custom_gradient">Custom gradient</string>
     <!-- RGB border effect mode: static single color border -->
     <string name="rgb_border_mode_static">Static</string>
+    <!-- RGB lighting effect mode: subtle flowing RGB underglow around individual keys -->
+    <string name="rgb_border_mode_per_key_glow">Per-key RGB glow</string>
+    <!-- Title for RGB color palette preset setting -->
+    <string name="rgb_color_palette">Color palette</string>
+    <!-- RGB color palette preset: full spectrum rainbow -->
+    <string name="rgb_palette_rainbow">Rainbow</string>
+    <!-- RGB color palette preset: neon magenta, purple, and electric cyan -->
+    <string name="rgb_palette_cyberpunk">Cyberpunk</string>
+    <!-- RGB color palette preset: deep blue, azure, aqua, and cyan -->
+    <string name="rgb_palette_ocean_blue">Ocean Blue</string>
+    <!-- RGB color palette preset: emerald green, mint, and teal -->
+    <string name="rgb_palette_emerald">Emerald</string>
+    <!-- RGB color palette preset: warm crimson, orange, amber, and magenta -->
+    <string name="rgb_palette_sunset">Sunset</string>
+    <!-- RGB color palette preset: user-selected custom single color -->
+    <string name="rgb_palette_custom_single">Custom Single Color</string>
     <!-- Title for RGB border target area setting -->
     <string name="rgb_border_target">Border area</string>
     <!-- RGB border target: entire keyboard frame including toolbar -->
@@ -763,6 +779,10 @@ New dictionary:
     <string name="rgb_border_corner_radius">Corner radius</string>
     <!-- Title for RGB border soft glow halo toggle -->
     <string name="rgb_border_glow">Soft glow effect</string>
+    <!-- Title for touch reactive ripple toggle -->
+    <string name="rgb_touch_ripple">Touch reactive ripple</string>
+    <!-- Summary for touch reactive ripple toggle -->
+    <string name="rgb_touch_ripple_summary">Emit a smooth color pulse from pressed keys when typing</string>
     <!-- Action to reset all RGB border customization options to defaults -->
     <string name="rgb_border_reset">Reset RGB border settings</string>
     <!-- Option for choosing whether the shift icon should be accent-colored in shift and caps lock modes -->

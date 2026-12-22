@@ -56,7 +56,11 @@ public final class InputView extends FrameLayout {
         mMainKeyboardFrame = findViewById(R.id.main_keyboard_frame);
         mKeyboardViewWrapper = findViewById(R.id.keyboard_view_wrapper);
         mRgbBorderRenderer = new RgbBorderRenderer(this);
-        mRgbBorderRenderer.updateConfig(Settings.getValues().mRgbBorderConfig);
+        final RgbBorderConfig rgbConfig = Settings.getValues().mRgbBorderConfig;
+        mRgbBorderRenderer.updateConfig(rgbConfig);
+        if (mMainKeyboardView != null) {
+            mMainKeyboardView.updateRgbConfig(rgbConfig);
+        }
         mKeyboardTopPaddingForwarder = new KeyboardTopPaddingForwarder(
                 mMainKeyboardView, suggestionStripView);
         mMoreSuggestionsViewCanceler = new MoreSuggestionsViewCanceler(
@@ -188,8 +192,12 @@ public final class InputView extends FrameLayout {
 
     private Unit onNextLayout(View v) {
         Settings.getValues().mColors.setBackground(findViewById(R.id.main_keyboard_frame), ColorType.MAIN_BACKGROUND);
+        final RgbBorderConfig rgbConfig = Settings.getValues().mRgbBorderConfig;
         if (mRgbBorderRenderer != null) {
-            mRgbBorderRenderer.updateConfig(Settings.getValues().mRgbBorderConfig);
+            mRgbBorderRenderer.updateConfig(rgbConfig);
+        }
+        if (mMainKeyboardView != null) {
+            mMainKeyboardView.updateRgbConfig(rgbConfig);
         }
 
         // Work around inset application being unreliable

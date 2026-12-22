@@ -43,6 +43,7 @@ import helium314.keyboard.settings.preferences.TextInputPreference
 import helium314.keyboard.latin.utils.previewDark
 import androidx.core.content.edit
 import helium314.keyboard.keyboard.internal.RgbBorderMode
+import helium314.keyboard.keyboard.internal.RgbColorPalette
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.FoldableUtils
 import helium314.keyboard.latin.utils.NextScreenIcon
@@ -216,10 +217,21 @@ fun createAppearanceSettings(context: Context) = listOf(
             RgbBorderMode.BREATHING -> stringResource(R.string.rgb_border_mode_breathing)
             RgbBorderMode.CUSTOM_GRADIENT -> stringResource(R.string.rgb_border_mode_custom_gradient)
             RgbBorderMode.STATIC -> stringResource(R.string.rgb_border_mode_static)
+            RgbBorderMode.PER_KEY_GLOW -> stringResource(R.string.rgb_border_mode_per_key_glow)
         }
+        val palette = RgbColorPalette.fromPrefValue(prefs.getString(Settings.PREF_RGB_COLOR_PALETTE, Defaults.PREF_RGB_COLOR_PALETTE))
+        val paletteName = when (palette) {
+            RgbColorPalette.RAINBOW -> stringResource(R.string.rgb_palette_rainbow)
+            RgbColorPalette.CYBERPUNK -> stringResource(R.string.rgb_palette_cyberpunk)
+            RgbColorPalette.OCEAN_BLUE -> stringResource(R.string.rgb_palette_ocean_blue)
+            RgbColorPalette.EMERALD -> stringResource(R.string.rgb_palette_emerald)
+            RgbColorPalette.SUNSET -> stringResource(R.string.rgb_palette_sunset)
+            RgbColorPalette.CUSTOM_SINGLE -> stringResource(R.string.rgb_palette_custom_single)
+        }
+        val description = if (mode == RgbBorderMode.CUSTOM_GRADIENT) modeName else "$modeName · $paletteName"
         Preference(
             name = setting.title,
-            description = modeName,
+            description = description,
             onClick = { SettingsDestination.navigateTo(SettingsDestination.RgbBorder) },
         ) { NextScreenIcon() }
     },

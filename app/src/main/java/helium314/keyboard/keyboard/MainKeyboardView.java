@@ -41,6 +41,8 @@ import helium314.keyboard.keyboard.internal.KeyPreviewDrawParams;
 import helium314.keyboard.keyboard.internal.KeyPreviewView;
 import helium314.keyboard.keyboard.internal.PopupKeySpec;
 import helium314.keyboard.keyboard.internal.NonDistinctMultitouchHelper;
+import helium314.keyboard.keyboard.internal.RgbBorderConfig;
+import helium314.keyboard.keyboard.internal.RgbKeyEffectsRenderer;
 import helium314.keyboard.keyboard.internal.SlidingKeyInputDrawingPreview;
 import helium314.keyboard.keyboard.internal.TimerHandler;
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode;
@@ -125,6 +127,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     private final int mLanguageOnSpacebarHorizontalMargin;
 
     private MainKeyboardAccessibilityDelegate mAccessibilityDelegate;
+    private final RgbKeyEffectsRenderer mRgbKeyEffectsRenderer = new RgbKeyEffectsRenderer(this);
 
     public MainKeyboardView(final Context context, final AttributeSet attrs) {
         this(context, attrs, R.attr.mainKeyboardViewStyle);
@@ -323,6 +326,11 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         } else {
             mAccessibilityDelegate = null;
         }
+        mRgbKeyEffectsRenderer.updateConfig(Settings.getValues().mRgbBorderConfig);
+    }
+
+    public void updateRgbConfig(@NonNull final RgbBorderConfig config) {
+        mRgbKeyEffectsRenderer.updateConfig(config);
     }
 
     /**
@@ -366,6 +374,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         if (keyboard == null) {
             return;
         }
+        mRgbKeyEffectsRenderer.triggerRipple(key, getPaddingLeft(), getPaddingTop(), keyboard.mOccupiedWidth);
         mKeyPreviewDrawParams.setVisibleOffset(-keyboard.mVerticalGap);
         if (withPreview && key.hasPreview() && mKeyPreviewDrawParams.isPopupEnabled()) {
             showKeyPreview(key);
@@ -468,12 +477,47 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         installPreviewPlacerView();
+        mRgbKeyEffectsRenderer.updateConfig(Settings.getValues().mRgbBorderConfig);
+        mRgbKeyEffectsRenderer.onAttachedToWindow();
     }
 
     @Override
     protected void onDetachedFromWindow() {
+        mRgbKeyEffectsRenderer.onDetachedFromWindow();
         super.onDetachedFromWindow();
         mDrawingPreviewPlacerView.removeAllViews();
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(final int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        mRgbKeyEffectsRenderer.onWindowVisibilityChanged(visibility);
+    }
+
+    @Override
+    protected void onVisibilityChanged(@NonNull final View changedView, final int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        mRgbKeyEffectsRenderer.onVisibilityChanged();
+    }
+
+    @Override
+    protected void onDraw(@NonNull final Canvas canvas) {
+        final Keyboard keyboard = getKeyboard();
+        if (keyboard != null && mRgbKeyEffectsRenderer.getConfig().getEnabled()) {
+            final boolean hasKeyBorders = Settings.getValues().mColors.getHasKeyBorders();
+            mRgbKeyEffectsRenderer.drawUnderlay(
+                    canvas,
+                    keyboard,
+                    getPaddingLeft(),
+                    getPaddingTop(),
+                    getWidth(),
+                    getHeight(),
+                    hasKeyBorders);
+        }
+        super.onDraw(canvas);
+        if (keyboard != null && mRgbKeyEffectsRenderer.getConfig().getEnabled()) {
+            mRgbKeyEffectsRenderer.drawOverlay(canvas);
+        }
     }
 
     // Implements {@link DrawingProxy@showPopupKeysKeyboard(Key,PointerTracker)}.

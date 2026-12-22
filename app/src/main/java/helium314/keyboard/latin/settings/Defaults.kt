@@ -60,6 +60,8 @@ object Defaults {
     const val PREF_RGB_BORDER_OPACITY = 0.9f
     const val PREF_RGB_BORDER_CORNER_RADIUS = 0f
     const val PREF_RGB_BORDER_GLOW = true
+    const val PREF_RGB_COLOR_PALETTE = "rainbow"
+    const val PREF_RGB_TOUCH_RIPPLE = true
     @JvmField
     val PREF_THEME_DAY_NIGHT = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
     const val PREF_CUSTOM_ICON_NAMES = ""
