@@ -51,6 +51,7 @@ object Defaults {
     const val PREF_THEME_COLORS_NIGHT = KeyboardTheme.THEME_DARK
     const val PREF_THEME_KEY_BORDERS = false
     const val PREF_RGB_BORDER_ENABLED = false
+    const val PREF_RGB_BORDER_OUTER_ENABLED = true
     const val PREF_RGB_BORDER_MODE = "rainbow"
     const val PREF_RGB_BORDER_TARGET = "full_frame"
     const val PREF_RGB_BORDER_COLOR = 0xFF00E5FF.toInt()
@@ -193,6 +194,7 @@ object Defaults {
     val PREF_TOOLBAR_KEYS = defaultToolbarPref
     const val PREF_AUTO_SHOW_TOOLBAR = false
     const val PREF_AUTO_HIDE_TOOLBAR = false
+    const val PREF_SUGGEST_RECENT_SCREENSHOTS = false
     val PREF_CLIPBOARD_TOOLBAR_KEYS = defaultClipboardToolbarPref
     const val PREF_ABC_AFTER_EMOJI = false
     const val PREF_ABC_AFTER_CLIP = false

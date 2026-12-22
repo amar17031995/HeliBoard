@@ -8,10 +8,14 @@ package helium314.keyboard.latin;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.ClipData;
+import android.content.ClipDescription;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Color;
+import android.net.Uri;
 import android.inputmethodservice.InputMethodService;
 import android.os.Build;
 import android.os.Bundle;
@@ -26,6 +30,7 @@ import android.view.inputmethod.InlineSuggestion;
 import android.view.inputmethod.InlineSuggestionsRequest;
 import android.view.inputmethod.InlineSuggestionsResponse;
 import android.view.inputmethod.InputMethodSubtype;
+import androidx.core.view.inputmethod.InputContentInfoCompat;
 
 import helium314.keyboard.accessibility.AccessibilityUtils;
 import helium314.keyboard.compat.ConfigurationCompatKt;
@@ -52,6 +57,7 @@ import helium314.keyboard.latin.define.DebugFlags;
 import helium314.keyboard.latin.dictionary.history.UserHistoryDictUtils;
 import helium314.keyboard.latin.inputlogic.InputLogic;
 import helium314.keyboard.latin.settings.Settings;
+import helium314.keyboard.latin.settings.Defaults;
 import helium314.keyboard.latin.settings.SettingsSubtype;
 import helium314.keyboard.latin.settings.SettingsValues;
 import helium314.keyboard.latin.suggestions.PunctuationSuggestions;
@@ -117,6 +123,7 @@ public class LatinIME extends InputMethodService implements
 
     // TODO: Move these {@link View}s to {@link KeyboardSwitcher}.
     private SuggestionStripView mSuggestionStripView;
+    private ScreenshotSuggestionObserver mScreenshotSuggestionObserver;
 
     private RichInputMethodManager mRichImm;
     final KeyboardSwitcher mKeyboardSwitcher;
@@ -498,6 +505,12 @@ public class LatinIME extends InputMethodService implements
 
         loadSettings();
         mClipboardHistoryManager.onCreate();
+        mScreenshotSuggestionObserver = new ScreenshotSuggestionObserver(this,
+                (uri, thumbnail) -> {
+                    if (hasSuggestionStripView()) {
+                        mSuggestionStripView.setScreenshotSuggestion(thumbnail, () -> commitScreenshot(uri));
+                    }
+                });
         mHandler.onCreate();
         mReceiver.register(this);
 
@@ -614,6 +627,10 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onDestroy() {
+        if (mScreenshotSuggestionObserver != null) {
+            mScreenshotSuggestionObserver.close();
+            mScreenshotSuggestionObserver = null;
+        }
         mClipboardHistoryManager.onDestroy();
         mDictionaryFacilitator.closeDictionaries();
         mSettings.onDestroy();
@@ -904,6 +921,7 @@ public class LatinIME extends InputMethodService implements
                 mSuggestionStripView.setToolbarVisibility(true);
             }
         }
+        updateScreenshotSuggestion();
 
         mainKeyboardView.setMainDictionaryAvailability(mDictionaryFacilitator.hasAtLeastOneInitializedMainDictionary());
         mainKeyboardView.setKeyPreviewPopupEnabled(currentSettingsValues.mKeyPreviewPopupOn);
@@ -944,6 +962,9 @@ public class LatinIME extends InputMethodService implements
 
     void onFinishInputViewInternal(final boolean finishingInput) {
         super.onFinishInputView(finishingInput);
+        if (mScreenshotSuggestionObserver != null) {
+            mScreenshotSuggestionObserver.stop();
+        }
         Log.i(TAG, "onFinishInputView");
         cleanupInternalStateForFinishInput();
     }
@@ -954,6 +975,46 @@ public class LatinIME extends InputMethodService implements
         // Should do the following in onFinishInputInternal but until JB MR2 it's not called :(
         mInputLogic.finishInput();
         mKeyboardActionListener.resetMetaState();
+    }
+
+    private void updateScreenshotSuggestion() {
+        if (mScreenshotSuggestionObserver == null) return;
+        if (KtxKt.prefs(this).getBoolean(
+                Settings.PREF_SUGGEST_RECENT_SCREENSHOTS,
+                Defaults.PREF_SUGGEST_RECENT_SCREENSHOTS)) {
+            mScreenshotSuggestionObserver.start();
+        } else {
+            mScreenshotSuggestionObserver.stop();
+        }
+    }
+
+    private void commitScreenshot(final Uri uri) {
+        final EditorInfo editorInfo = getCurrentInputEditorInfo();
+        if (editorInfo == null) return;
+
+        String mimeType = "image/*";
+        try {
+            final String resolvedMimeType = getContentResolver().getType(uri);
+            if (resolvedMimeType != null) {
+                mimeType = resolvedMimeType;
+            }
+        } catch (SecurityException e) {
+            android.util.Log.w(TAG, "Screenshot access was revoked before insertion", e);
+        }
+
+        final ClipDescription description = new ClipDescription(
+                getString(R.string.screenshot_suggestion_label),
+                new String[] { mimeType });
+        final InputContentInfoCompat content = new InputContentInfoCompat(uri, description, null);
+        if (mInputLogic.mConnection.commitContent(content, editorInfo)) return;
+
+        final ClipboardManager clipboard =
+                (ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(new ClipData(description, new ClipData.Item(uri)));
+        } else {
+            android.util.Log.w(TAG, "Clipboard service unavailable for screenshot fallback");
+        }
     }
 
     protected void deallocateMemory() {

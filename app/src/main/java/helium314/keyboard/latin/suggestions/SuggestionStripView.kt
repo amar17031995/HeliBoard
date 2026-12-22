@@ -9,6 +9,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -17,6 +18,7 @@ import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.GestureDetector
 import android.view.GestureDetector.SimpleOnGestureListener
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -24,6 +26,7 @@ import android.view.View.OnLongClickListener
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RelativeLayout
 import android.widget.TextView
@@ -121,6 +124,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     private val toolbarArrowIcon = KeyboardIconsSet.instance.getNewDrawable(KeyboardIconsSet.NAME_TOOLBAR_KEY, context)
     private val defaultToolbarBackground: Drawable = toolbarExpandKey.background
     private val enabledToolKeyBackground = GradientDrawable()
+    private var screenshotSuggestionChip: View? = null
     private var direction = 1 // 1 if LTR, -1 if RTL
 
     private val toolbarKeyLayoutParams = LinearLayout.LayoutParams(
@@ -274,6 +278,48 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         }
 
         if (Settings.getValues().mAutoHideToolbar) setToolbarVisibility(false)
+    }
+
+    fun setScreenshotSuggestion(thumbnail: Bitmap, onSend: Runnable) {
+        clear()
+        isExternalSuggestionVisible = true
+        val chip = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(6.dpToPx(resources), 0, 2.dpToPx(resources), 0)
+            layoutParams = LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
+            Settings.getValues().mColors.setBackground(this, ColorType.STRIP_BACKGROUND)
+            isClickable = true
+            setOnClickListener {
+                onSend.run()
+                listener.removeExternalSuggestions()
+            }
+        }
+        val image = ImageView(context).apply {
+            setImageBitmap(thumbnail)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = context.getString(R.string.screenshot_suggestion_label)
+            layoutParams = LinearLayout.LayoutParams(40.dpToPx(resources), 40.dpToPx(resources))
+        }
+        val close = TextView(context).apply {
+            text = "×"
+            contentDescription = context.getString(R.string.dismiss_screenshot_suggestion)
+            gravity = Gravity.CENTER
+            setTextColor(Settings.getValues().mColors.get(ColorType.KEY_TEXT))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            layoutParams = LinearLayout.LayoutParams(32.dpToPx(resources), LayoutParams.MATCH_PARENT)
+            isClickable = true
+            setOnClickListener { listener.removeExternalSuggestions() }
+        }
+        chip.addView(image)
+        chip.addView(close)
+        screenshotSuggestionChip = chip
+        if (toolbarContainer.isVisible) {
+            chip.layoutParams = LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
+            toolbar.addView(chip)
+        } else {
+            suggestionsStrip.addView(chip)
+        }
     }
 
     fun setMoreSuggestionsHeight(remainingHeight: Int) {
@@ -479,6 +525,8 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     }
 
     private fun clear() {
+        screenshotSuggestionChip?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        screenshotSuggestionChip = null
         suggestionsStrip.removeAllViews()
         if (DEBUG_SUGGESTIONS) removeAllDebugInfoViews()
         if (!toolbarContainer.isVisible)

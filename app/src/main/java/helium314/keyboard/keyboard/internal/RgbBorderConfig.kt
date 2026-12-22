@@ -140,6 +140,7 @@ object RgbFrameClock {
 
 data class RgbBorderConfig(
     val enabled: Boolean = Defaults.PREF_RGB_BORDER_ENABLED,
+    val showOuterBorder: Boolean = Defaults.PREF_RGB_BORDER_OUTER_ENABLED,
     val mode: RgbBorderMode = RgbBorderMode.fromPrefValue(Defaults.PREF_RGB_BORDER_MODE),
     val palette: RgbColorPalette = RgbColorPalette.fromPrefValue(Defaults.PREF_RGB_COLOR_PALETTE),
     val target: RgbBorderTarget = RgbBorderTarget.fromPrefValue(Defaults.PREF_RGB_BORDER_TARGET),
@@ -412,6 +413,7 @@ data class RgbBorderConfig(
         @JvmStatic
         fun fromPreferences(prefs: SharedPreferences): RgbBorderConfig = RgbBorderConfig(
             enabled = prefs.getBoolean(Settings.PREF_RGB_BORDER_ENABLED, Defaults.PREF_RGB_BORDER_ENABLED),
+            showOuterBorder = prefs.getBoolean(Settings.PREF_RGB_BORDER_OUTER_ENABLED, Defaults.PREF_RGB_BORDER_OUTER_ENABLED),
             mode = RgbBorderMode.fromPrefValue(prefs.getString(Settings.PREF_RGB_BORDER_MODE, Defaults.PREF_RGB_BORDER_MODE)),
             palette = RgbColorPalette.fromPrefValue(prefs.getString(Settings.PREF_RGB_COLOR_PALETTE, Defaults.PREF_RGB_COLOR_PALETTE)),
             target = RgbBorderTarget.fromPrefValue(prefs.getString(Settings.PREF_RGB_BORDER_TARGET, Defaults.PREF_RGB_BORDER_TARGET)),

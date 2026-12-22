@@ -564,7 +564,7 @@ private fun RgbBorderPreviewCard(config: RgbBorderConfig) {
         }
 
         // Outer neon RGB border using the exact same BlurMaskFilter renderer as InputView.
-        if (config.enabled) {
+        if (config.enabled && config.showOuterBorder) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val topOffset = if (config.target == RgbBorderTarget.KEYBOARD_AREA) {
                     (8f + 22f + 6f) * density
@@ -765,6 +765,11 @@ private fun RgbColorPreference(setting: Setting, defaultColor: Int) {
 fun createRgbBorderSettings(context: android.content.Context) = listOf(
     Setting(context, Settings.PREF_RGB_BORDER_ENABLED, R.string.rgb_border_lighting) {
         SwitchPreference(it, Defaults.PREF_RGB_BORDER_ENABLED) {
+            KeyboardSwitcher.getInstance().setThemeNeedsReload()
+        }
+    },
+    Setting(context, Settings.PREF_RGB_BORDER_OUTER_ENABLED, R.string.rgb_border_outer_enabled, R.string.rgb_border_outer_enabled_summary) {
+        SwitchPreference(it, Defaults.PREF_RGB_BORDER_OUTER_ENABLED) {
             KeyboardSwitcher.getInstance().setThemeNeedsReload()
         }
     },

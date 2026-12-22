@@ -207,6 +207,7 @@ class RgbBorderConfigTest {
 
         val defaults = RgbBorderConfig.fromPreferences(prefs)
         assertEquals(Defaults.PREF_RGB_BORDER_ENABLED, defaults.enabled)
+        assertTrue(defaults.showOuterBorder)
         assertEquals(RgbBorderMode.RAINBOW, defaults.mode)
         assertEquals(RgbColorPalette.RAINBOW, defaults.palette)
         assertEquals(RgbBorderTarget.FULL_FRAME, defaults.target)
@@ -215,6 +216,7 @@ class RgbBorderConfigTest {
 
         prefs.edit(commit = true) {
             putBoolean(Settings.PREF_RGB_BORDER_ENABLED, true)
+            putBoolean(Settings.PREF_RGB_BORDER_OUTER_ENABLED, false)
             putString(Settings.PREF_RGB_BORDER_MODE, "aurora_wave")
             putString(Settings.PREF_RGB_COLOR_PALETTE, "cyberpunk")
             putString(Settings.PREF_RGB_BORDER_TARGET, "keyboard_area")
@@ -231,6 +233,7 @@ class RgbBorderConfigTest {
 
         val custom = RgbBorderConfig.fromPreferences(prefs)
         assertTrue(custom.enabled)
+        assertFalse(custom.showOuterBorder)
         assertEquals(RgbBorderMode.AURORA_WAVE, custom.mode)
         assertEquals(RgbColorPalette.CYBERPUNK, custom.palette)
         assertEquals(RgbBorderTarget.KEYBOARD_AREA, custom.target)
