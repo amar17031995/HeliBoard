@@ -76,6 +76,7 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public static final String PREF_RGB_BORDER_GLOW = "rgb_border_glow";
     public static final String PREF_RGB_COLOR_PALETTE = "rgb_color_palette";
     public static final String PREF_RGB_TOUCH_RIPPLE = "rgb_touch_ripple";
+    public static final String PREF_RGB_GLOW_INTENSITY = "rgb_glow_intensity";
     public static final String PREF_CUSTOM_FONT_NAME = "custom_font_name";
     public static final String PREF_CUSTOM_EMOJI_FONT_NAME = "custom_emoji_font_name";
 

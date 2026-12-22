@@ -745,6 +745,16 @@ New dictionary:
     <string name="rgb_border_mode_static">Static</string>
     <!-- RGB lighting effect mode: subtle flowing RGB underglow around individual keys -->
     <string name="rgb_border_mode_per_key_glow">Per-key RGB glow</string>
+    <!-- RGB lighting effect mode: smooth diagonal multi-color silk waves flowing across keys -->
+    <string name="rgb_border_mode_aurora_wave">Aurora Wave</string>
+    <!-- RGB lighting effect mode: random keys softly twinkle and fade out like stars -->
+    <string name="rgb_border_mode_starlight_sparkle">Starlight Sparkle</string>
+    <!-- RGB lighting effect mode: pressing a key shoots horizontal and vertical neon laser beams -->
+    <string name="rgb_border_mode_laser_crosshair">Laser Crosshair</string>
+    <!-- RGB lighting effect mode: synchronized smooth rhythmic breathing glow across all keys -->
+    <string name="rgb_border_mode_breathing_pulse">Breathing Pulse</string>
+    <!-- RGB lighting effect mode: warm dynamic upward-flowing ember and plasma gradient -->
+    <string name="rgb_border_mode_fire_plasma">Fire &amp; Plasma</string>
     <!-- Title for RGB color palette preset setting -->
     <string name="rgb_color_palette">Color palette</string>
     <!-- RGB color palette preset: full spectrum rainbow -->
@@ -773,6 +783,8 @@ New dictionary:
     <string name="rgb_border_thickness">Border thickness</string>
     <!-- Title for RGB border animation speed slider -->
     <string name="rgb_border_speed">Animation speed</string>
+    <!-- Title for RGB glow intensity slider -->
+    <string name="rgb_glow_intensity">Glow intensity</string>
     <!-- Title for RGB border opacity slider -->
     <string name="rgb_border_opacity">Opacity</string>
     <!-- Title for RGB border corner radius slider -->

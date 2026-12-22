@@ -8,7 +8,9 @@ import helium314.keyboard.latin.settings.Settings
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 enum class RgbBorderMode(val prefValue: String) {
     RAINBOW("rainbow"),
@@ -16,10 +18,26 @@ enum class RgbBorderMode(val prefValue: String) {
     BREATHING("breathing"),
     CUSTOM_GRADIENT("custom_gradient"),
     STATIC("static"),
-    PER_KEY_GLOW("per_key_glow");
+    PER_KEY_GLOW("per_key_glow"),
+    AURORA_WAVE("aurora_wave"),
+    STARLIGHT_SPARKLE("starlight_sparkle"),
+    LASER_CROSSHAIR("laser_crosshair"),
+    BREATHING_PULSE("breathing_pulse"),
+    FIRE_PLASMA("fire_plasma");
 
     val isAnimated: Boolean
         get() = this != STATIC
+
+    val hasKeyUnderlayEffect: Boolean
+        get() = when (this) {
+            PER_KEY_GLOW,
+            AURORA_WAVE,
+            STARLIGHT_SPARKLE,
+            LASER_CROSSHAIR,
+            BREATHING_PULSE,
+            FIRE_PLASMA -> true
+            else -> false
+        }
 
     companion object {
         @JvmStatic
@@ -73,6 +91,53 @@ enum class RgbBorderTarget(val prefValue: String) {
     }
 }
 
+/**
+ * Shared delta-time animation clock driven by [android.view.Choreographer.FrameCallback]
+ * so border and per-key effects remain strictly phase-locked at 60/90/120/144Hz without
+ * phase jumps when animation speed changes or after waking from a hidden state.
+ */
+object RgbFrameClock {
+    private var lastUptimeMs: Long = 0L
+    @Volatile
+    var phase: Float = 0f
+        private set
+    @Volatile
+    var elapsedSec: Float = 0f
+        private set
+
+    @JvmStatic
+    @Synchronized
+    fun tick(uptimeMs: Long, speed: Float): Long {
+        if (lastUptimeMs == 0L) {
+            lastUptimeMs = uptimeMs
+            return 0L
+        }
+        val rawDelta = uptimeMs - lastUptimeMs
+        if (rawDelta <= 0L) return 0L
+        lastUptimeMs = uptimeMs
+        val deltaMs = RgbBorderConfig.clampFrameDeltaMs(rawDelta)
+        if (deltaMs > 0L) {
+            phase = RgbBorderConfig.advancePhase(phase, deltaMs, speed)
+            elapsedSec = RgbBorderConfig.advanceAnimTimeSec(elapsedSec, deltaMs, speed)
+        }
+        return deltaMs
+    }
+
+    @JvmStatic
+    @Synchronized
+    fun pause() {
+        lastUptimeMs = 0L
+    }
+
+    @JvmStatic
+    @Synchronized
+    fun reset() {
+        lastUptimeMs = 0L
+        phase = 0f
+        elapsedSec = 0f
+    }
+}
+
 data class RgbBorderConfig(
     val enabled: Boolean = Defaults.PREF_RGB_BORDER_ENABLED,
     val mode: RgbBorderMode = RgbBorderMode.fromPrefValue(Defaults.PREF_RGB_BORDER_MODE),
@@ -86,6 +151,7 @@ data class RgbBorderConfig(
     val cornerRadiusDp: Float = Defaults.PREF_RGB_BORDER_CORNER_RADIUS,
     val glowEnabled: Boolean = Defaults.PREF_RGB_BORDER_GLOW,
     val touchRippleEnabled: Boolean = Defaults.PREF_RGB_TOUCH_RIPPLE,
+    val glowIntensity: Float = Defaults.PREF_RGB_GLOW_INTENSITY,
 ) {
     companion object {
         const val MIN_THICKNESS_DP = 1f
@@ -96,7 +162,11 @@ data class RgbBorderConfig(
         const val MAX_OPACITY = 1f
         const val MIN_CORNER_RADIUS_DP = 0f
         const val MAX_CORNER_RADIUS_DP = 24f
+        const val MIN_GLOW_INTENSITY = 0.0f
+        const val MAX_GLOW_INTENSITY = 2.0f
         const val BASE_CYCLE_DURATION_MS = 4000f
+        const val MAX_FRAME_DELTA_MS = 100L
+        const val IDLE_GAP_RESET_MS = 500L
 
         val RAINBOW_COLORS: IntArray = intArrayOf(
             0xFFFF0040.toInt(),
@@ -146,6 +216,27 @@ data class RgbBorderConfig(
             0xFFFF1744.toInt(),
         )
 
+        val AURORA_COLORS: IntArray = intArrayOf(
+            0xFF00F5A0.toInt(),
+            0xFF00D9F5.toInt(),
+            0xFF4FACFE.toInt(),
+            0xFF7B61FF.toInt(),
+            0xFFB84DFF.toInt(),
+            0xFF2CE6C5.toInt(),
+            0xFF00F5A0.toInt(),
+        )
+
+        val FIRE_PLASMA_COLORS: IntArray = intArrayOf(
+            0xFF8E0000.toInt(),
+            0xFFFF1744.toInt(),
+            0xFFFF5722.toInt(),
+            0xFFFF9800.toInt(),
+            0xFFFFEA00.toInt(),
+            0xFFFF6D00.toInt(),
+            0xFFD500F9.toInt(),
+            0xFF8E0000.toInt(),
+        )
+
         @JvmStatic
         fun clampThicknessDp(value: Float): Float =
             value.coerceIn(MIN_THICKNESS_DP, MAX_THICKNESS_DP)
@@ -161,6 +252,36 @@ data class RgbBorderConfig(
         @JvmStatic
         fun clampCornerRadiusDp(value: Float): Float =
             value.coerceIn(MIN_CORNER_RADIUS_DP, MAX_CORNER_RADIUS_DP)
+
+        @JvmStatic
+        fun clampGlowIntensity(value: Float): Float =
+            value.coerceIn(MIN_GLOW_INTENSITY, MAX_GLOW_INTENSITY)
+
+        /** Clamps frame delta-time so brief hitches never overshoot and long pauses resume smoothly. */
+        @JvmStatic
+        fun clampFrameDeltaMs(rawDeltaMs: Long): Long = when {
+            rawDeltaMs <= 0L -> 0L
+            rawDeltaMs >= IDLE_GAP_RESET_MS -> 0L
+            else -> rawDeltaMs.coerceAtMost(MAX_FRAME_DELTA_MS)
+        }
+
+        /** Advances normalized animation phase in [0, 1) using delta-time and speed. */
+        @JvmStatic
+        fun advancePhase(currentPhase: Float, deltaMs: Long, speed: Float): Float {
+            if (deltaMs <= 0L) return currentPhase - floor(currentPhase)
+            val cycleMs = cycleDurationMs(speed).toFloat()
+            val next = currentPhase + deltaMs.toFloat() / cycleMs
+            return next - floor(next)
+        }
+
+        /** Advances continuous animation time in seconds scaled by speed. */
+        @JvmStatic
+        fun advanceAnimTimeSec(currentTimeSec: Float, deltaMs: Long, speed: Float): Float {
+            if (deltaMs <= 0L) return currentTimeSec
+            val next = currentTimeSec + (deltaMs.toFloat() * 0.001f) * clampSpeed(speed)
+            // Wrap after 10,000 seconds to preserve float precision indefinitely.
+            return if (next >= 10_000f) next - 10_000f else next
+        }
 
         @JvmStatic
         fun cycleDurationMs(speed: Float): Long =
@@ -183,6 +304,18 @@ data class RgbBorderConfig(
             return (0.25f + 0.75f * wave.toFloat()).coerceIn(0.25f, 1f)
         }
 
+        /**
+         * Calm organic inhale/exhale breathing curve in [0.18f, 1.0f] for [RgbBorderMode.BREATHING_PULSE].
+         * Lingers gently at the trough and swells smoothly to a luminous peak.
+         */
+        @JvmStatic
+        fun calmBreathingFactor(phase: Float): Float {
+            val normalized = phase - floor(phase)
+            val s = sin(normalized * PI).toFloat().coerceIn(0f, 1f)
+            val shaped = s.pow(2.2f)
+            return (0.18f + 0.82f * shaped).coerceIn(0.18f, 1f)
+        }
+
         /** Closed-loop color array suitable for seamless sweep or repeating linear gradients. */
         @JvmStatic
         @JvmOverloads
@@ -199,9 +332,22 @@ data class RgbBorderConfig(
                 interpolateColor(secondaryColor, primaryColor, 0.5f),
                 primaryColor,
             )
+            RgbBorderMode.AURORA_WAVE -> if (palette == RgbColorPalette.RAINBOW) {
+                AURORA_COLORS.copyOf()
+            } else {
+                palette.resolveColors(primaryColor)
+            }
+            RgbBorderMode.FIRE_PLASMA -> if (palette == RgbColorPalette.RAINBOW) {
+                FIRE_PLASMA_COLORS.copyOf()
+            } else {
+                palette.resolveColors(primaryColor)
+            }
             RgbBorderMode.RAINBOW,
             RgbBorderMode.WAVE,
             RgbBorderMode.PER_KEY_GLOW,
+            RgbBorderMode.STARLIGHT_SPARKLE,
+            RgbBorderMode.LASER_CROSSHAIR,
+            RgbBorderMode.BREATHING_PULSE,
             RgbBorderMode.BREATHING,
             RgbBorderMode.STATIC -> palette.resolveColors(primaryColor)
         }
@@ -226,9 +372,15 @@ data class RgbBorderConfig(
         @JvmStatic
         fun sampleActiveColor(config: RgbBorderConfig, position: Float): Int {
             val colors = gradientColors(config.mode, config.primaryColor, config.secondaryColor, config.palette)
-            return if (config.mode == RgbBorderMode.BREATHING && usesSolidColor(config.mode, config.palette)) {
-                val blend = (breathingFactor(position) - 0.25f) / 0.75f
-                interpolateColor(config.secondaryColor, config.primaryColor, blend)
+            return if ((config.mode == RgbBorderMode.BREATHING || config.mode == RgbBorderMode.BREATHING_PULSE) &&
+                usesSolidColor(config.mode, config.palette)
+            ) {
+                val factor = if (config.mode == RgbBorderMode.BREATHING_PULSE) {
+                    (calmBreathingFactor(position) - 0.18f) / 0.82f
+                } else {
+                    (breathingFactor(position) - 0.25f) / 0.75f
+                }
+                interpolateColor(config.secondaryColor, config.primaryColor, factor)
             } else {
                 sampleColor(colors, position)
             }
@@ -271,6 +423,7 @@ data class RgbBorderConfig(
             cornerRadiusDp = clampCornerRadiusDp(prefs.getFloat(Settings.PREF_RGB_BORDER_CORNER_RADIUS, Defaults.PREF_RGB_BORDER_CORNER_RADIUS)),
             glowEnabled = prefs.getBoolean(Settings.PREF_RGB_BORDER_GLOW, Defaults.PREF_RGB_BORDER_GLOW),
             touchRippleEnabled = prefs.getBoolean(Settings.PREF_RGB_TOUCH_RIPPLE, Defaults.PREF_RGB_TOUCH_RIPPLE),
+            glowIntensity = clampGlowIntensity(prefs.getFloat(Settings.PREF_RGB_GLOW_INTENSITY, Defaults.PREF_RGB_GLOW_INTENSITY)),
         )
     }
 }

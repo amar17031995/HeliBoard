@@ -218,6 +218,11 @@ fun createAppearanceSettings(context: Context) = listOf(
             RgbBorderMode.CUSTOM_GRADIENT -> stringResource(R.string.rgb_border_mode_custom_gradient)
             RgbBorderMode.STATIC -> stringResource(R.string.rgb_border_mode_static)
             RgbBorderMode.PER_KEY_GLOW -> stringResource(R.string.rgb_border_mode_per_key_glow)
+            RgbBorderMode.AURORA_WAVE -> stringResource(R.string.rgb_border_mode_aurora_wave)
+            RgbBorderMode.STARLIGHT_SPARKLE -> stringResource(R.string.rgb_border_mode_starlight_sparkle)
+            RgbBorderMode.LASER_CROSSHAIR -> stringResource(R.string.rgb_border_mode_laser_crosshair)
+            RgbBorderMode.BREATHING_PULSE -> stringResource(R.string.rgb_border_mode_breathing_pulse)
+            RgbBorderMode.FIRE_PLASMA -> stringResource(R.string.rgb_border_mode_fire_plasma)
         }
         val palette = RgbColorPalette.fromPrefValue(prefs.getString(Settings.PREF_RGB_COLOR_PALETTE, Defaults.PREF_RGB_COLOR_PALETTE))
         val paletteName = when (palette) {

@@ -25,6 +25,11 @@ class RgbBorderConfigTest {
         assertEquals(RgbBorderMode.CUSTOM_GRADIENT, RgbBorderMode.fromPrefValue("custom_gradient"))
         assertEquals(RgbBorderMode.STATIC, RgbBorderMode.fromPrefValue("static"))
         assertEquals(RgbBorderMode.PER_KEY_GLOW, RgbBorderMode.fromPrefValue("per_key_glow"))
+        assertEquals(RgbBorderMode.AURORA_WAVE, RgbBorderMode.fromPrefValue("aurora_wave"))
+        assertEquals(RgbBorderMode.STARLIGHT_SPARKLE, RgbBorderMode.fromPrefValue("starlight_sparkle"))
+        assertEquals(RgbBorderMode.LASER_CROSSHAIR, RgbBorderMode.fromPrefValue("laser_crosshair"))
+        assertEquals(RgbBorderMode.BREATHING_PULSE, RgbBorderMode.fromPrefValue("breathing_pulse"))
+        assertEquals(RgbBorderMode.FIRE_PLASMA, RgbBorderMode.fromPrefValue("fire_plasma"))
         assertEquals(RgbBorderMode.RAINBOW, RgbBorderMode.fromPrefValue("unknown"))
         assertEquals(RgbBorderMode.RAINBOW, RgbBorderMode.fromPrefValue(null))
 
@@ -33,7 +38,21 @@ class RgbBorderConfigTest {
         assertTrue(RgbBorderMode.BREATHING.isAnimated)
         assertTrue(RgbBorderMode.CUSTOM_GRADIENT.isAnimated)
         assertTrue(RgbBorderMode.PER_KEY_GLOW.isAnimated)
+        assertTrue(RgbBorderMode.AURORA_WAVE.isAnimated)
+        assertTrue(RgbBorderMode.STARLIGHT_SPARKLE.isAnimated)
+        assertTrue(RgbBorderMode.LASER_CROSSHAIR.isAnimated)
+        assertTrue(RgbBorderMode.BREATHING_PULSE.isAnimated)
+        assertTrue(RgbBorderMode.FIRE_PLASMA.isAnimated)
         assertFalse(RgbBorderMode.STATIC.isAnimated)
+
+        assertTrue(RgbBorderMode.PER_KEY_GLOW.hasKeyUnderlayEffect)
+        assertTrue(RgbBorderMode.AURORA_WAVE.hasKeyUnderlayEffect)
+        assertTrue(RgbBorderMode.STARLIGHT_SPARKLE.hasKeyUnderlayEffect)
+        assertTrue(RgbBorderMode.LASER_CROSSHAIR.hasKeyUnderlayEffect)
+        assertTrue(RgbBorderMode.BREATHING_PULSE.hasKeyUnderlayEffect)
+        assertTrue(RgbBorderMode.FIRE_PLASMA.hasKeyUnderlayEffect)
+        assertFalse(RgbBorderMode.STATIC.hasKeyUnderlayEffect)
+        assertFalse(RgbBorderMode.RAINBOW.hasKeyUnderlayEffect)
     }
 
     @Test
@@ -56,6 +75,8 @@ class RgbBorderConfigTest {
             assertTrue(swatch.size >= 2)
         }
         assertEquals(custom, RgbColorPalette.CUSTOM_SINGLE.resolveColors(custom).first())
+        assertEquals(RgbBorderConfig.AURORA_COLORS.first(), RgbBorderConfig.AURORA_COLORS.last())
+        assertEquals(RgbBorderConfig.FIRE_PLASMA_COLORS.first(), RgbBorderConfig.FIRE_PLASMA_COLORS.last())
     }
 
     @Test
@@ -76,6 +97,8 @@ class RgbBorderConfigTest {
         assertEquals(RgbBorderConfig.MAX_OPACITY, RgbBorderConfig.clampOpacity(2f))
         assertEquals(RgbBorderConfig.MIN_CORNER_RADIUS_DP, RgbBorderConfig.clampCornerRadiusDp(-5f))
         assertEquals(RgbBorderConfig.MAX_CORNER_RADIUS_DP, RgbBorderConfig.clampCornerRadiusDp(100f))
+        assertEquals(RgbBorderConfig.MIN_GLOW_INTENSITY, RgbBorderConfig.clampGlowIntensity(-1f))
+        assertEquals(RgbBorderConfig.MAX_GLOW_INTENSITY, RgbBorderConfig.clampGlowIntensity(5f))
 
         assertEquals(4000L, RgbBorderConfig.cycleDurationMs(1f))
         assertEquals(2000L, RgbBorderConfig.cycleDurationMs(2f))
@@ -87,11 +110,50 @@ class RgbBorderConfigTest {
     }
 
     @Test
+    fun frameClockDeltaTimeSyncAndClamping() {
+        assertEquals(0L, RgbBorderConfig.clampFrameDeltaMs(-5L))
+        assertEquals(0L, RgbBorderConfig.clampFrameDeltaMs(0L))
+        assertEquals(8L, RgbBorderConfig.clampFrameDeltaMs(8L))
+        assertEquals(RgbBorderConfig.MAX_FRAME_DELTA_MS, RgbBorderConfig.clampFrameDeltaMs(200L))
+        assertEquals(0L, RgbBorderConfig.clampFrameDeltaMs(1000L))
+
+        // 120Hz ~8ms step at 1x speed (4000ms cycle -> 0.002 per frame)
+        assertEquals(0.002f, RgbBorderConfig.advancePhase(0f, 8L, 1f), 0.0001f)
+        // Wrap around past 1.0
+        assertEquals(0.1f, RgbBorderConfig.advancePhase(0.85f, 1000L, 1f), 0.001f)
+        assertEquals(0.5f, RgbBorderConfig.advanceAnimTimeSec(0f, 250L, 2f), 0.001f)
+
+        RgbFrameClock.reset()
+        assertEquals(0L, RgbFrameClock.tick(1000L, 1f))
+        assertEquals(0f, RgbFrameClock.phase, 0.0001f)
+        assertEquals(8L, RgbFrameClock.tick(1008L, 1f))
+        assertEquals(0.002f, RgbFrameClock.phase, 0.0001f)
+        // Same frame timestamp should not double-advance
+        assertEquals(0L, RgbFrameClock.tick(1008L, 1f))
+        assertEquals(0.002f, RgbFrameClock.phase, 0.0001f)
+        // Long pause resets anchor without phase jump
+        assertEquals(0L, RgbFrameClock.tick(5000L, 1f))
+        assertEquals(0.002f, RgbFrameClock.phase, 0.0001f)
+        // Pause clears anchor cleanly
+        RgbFrameClock.pause()
+        assertEquals(0L, RgbFrameClock.tick(5008L, 1f))
+    }
+
+    @Test
     fun breathingCurveAndColorInterpolation() {
         assertEquals(0.25f, RgbBorderConfig.breathingFactor(0f), 0.001f)
         assertEquals(1f, RgbBorderConfig.breathingFactor(0.5f), 0.001f)
         assertEquals(0.25f, RgbBorderConfig.breathingFactor(1f), 0.001f)
         assertEquals(1f, RgbBorderConfig.breathingFactor(1.5f), 0.001f)
+
+        assertEquals(0.18f, RgbBorderConfig.calmBreathingFactor(0f), 0.001f)
+        assertEquals(1f, RgbBorderConfig.calmBreathingFactor(0.5f), 0.001f)
+        assertEquals(0.18f, RgbBorderConfig.calmBreathingFactor(1f), 0.001f)
+
+        val aurora = RgbKeyEffectsRenderer.auroraWaveIntensity(0.4f, 0.6f, 0.25f)
+        assertTrue(aurora in 0.28f..1f)
+        val fire = RgbKeyEffectsRenderer.firePlasmaIntensity(0.5f, 0.9f, 1.2f)
+        assertTrue(fire in 0.34f..1f)
 
         val red = 0xFFFF0000.toInt()
         val blue = 0xFF0000FF.toInt()
@@ -105,6 +167,13 @@ class RgbBorderConfigTest {
     fun gradientColorsAndSamplingRespectPalettes() {
         val rainbow = RgbBorderConfig.gradientColors(RgbBorderMode.RAINBOW, 0, 0)
         assertEquals(rainbow.first(), rainbow.last())
+
+        val auroraDefault = RgbBorderConfig.gradientColors(RgbBorderMode.AURORA_WAVE, 0, 0, RgbColorPalette.RAINBOW)
+        assertEquals(RgbBorderConfig.AURORA_COLORS.first(), auroraDefault.first())
+        val fireDefault = RgbBorderConfig.gradientColors(RgbBorderMode.FIRE_PLASMA, 0, 0, RgbColorPalette.RAINBOW)
+        assertEquals(RgbBorderConfig.FIRE_PLASMA_COLORS.first(), fireDefault.first())
+        val auroraCustomPalette = RgbBorderConfig.gradientColors(RgbBorderMode.AURORA_WAVE, 0, 0, RgbColorPalette.EMERALD)
+        assertEquals(RgbBorderConfig.EMERALD_COLORS.first(), auroraCustomPalette.first())
 
         val cyberpunk = RgbBorderConfig.gradientColors(
             RgbBorderMode.PER_KEY_GLOW,
@@ -142,10 +211,11 @@ class RgbBorderConfigTest {
         assertEquals(RgbColorPalette.RAINBOW, defaults.palette)
         assertEquals(RgbBorderTarget.FULL_FRAME, defaults.target)
         assertEquals(Defaults.PREF_RGB_TOUCH_RIPPLE, defaults.touchRippleEnabled)
+        assertEquals(Defaults.PREF_RGB_GLOW_INTENSITY, defaults.glowIntensity)
 
         prefs.edit(commit = true) {
             putBoolean(Settings.PREF_RGB_BORDER_ENABLED, true)
-            putString(Settings.PREF_RGB_BORDER_MODE, "per_key_glow")
+            putString(Settings.PREF_RGB_BORDER_MODE, "aurora_wave")
             putString(Settings.PREF_RGB_COLOR_PALETTE, "cyberpunk")
             putString(Settings.PREF_RGB_BORDER_TARGET, "keyboard_area")
             putInt(Settings.PREF_RGB_BORDER_COLOR, 0xFF112233.toInt())
@@ -154,13 +224,14 @@ class RgbBorderConfigTest {
             putFloat(Settings.PREF_RGB_BORDER_SPEED, 0.01f)
             putFloat(Settings.PREF_RGB_BORDER_OPACITY, 5f)
             putFloat(Settings.PREF_RGB_BORDER_CORNER_RADIUS, -3f)
+            putFloat(Settings.PREF_RGB_GLOW_INTENSITY, 9f)
             putBoolean(Settings.PREF_RGB_BORDER_GLOW, false)
             putBoolean(Settings.PREF_RGB_TOUCH_RIPPLE, false)
         }
 
         val custom = RgbBorderConfig.fromPreferences(prefs)
         assertTrue(custom.enabled)
-        assertEquals(RgbBorderMode.PER_KEY_GLOW, custom.mode)
+        assertEquals(RgbBorderMode.AURORA_WAVE, custom.mode)
         assertEquals(RgbColorPalette.CYBERPUNK, custom.palette)
         assertEquals(RgbBorderTarget.KEYBOARD_AREA, custom.target)
         assertEquals(0xFF112233.toInt(), custom.primaryColor)
@@ -169,6 +240,7 @@ class RgbBorderConfigTest {
         assertEquals(RgbBorderConfig.MIN_SPEED, custom.speed)
         assertEquals(RgbBorderConfig.MAX_OPACITY, custom.opacity)
         assertEquals(RgbBorderConfig.MIN_CORNER_RADIUS_DP, custom.cornerRadiusDp)
+        assertEquals(RgbBorderConfig.MAX_GLOW_INTENSITY, custom.glowIntensity)
         assertFalse(custom.glowEnabled)
         assertFalse(custom.touchRippleEnabled)
     }

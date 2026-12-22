@@ -62,6 +62,7 @@ object Defaults {
     const val PREF_RGB_BORDER_GLOW = true
     const val PREF_RGB_COLOR_PALETTE = "rainbow"
     const val PREF_RGB_TOUCH_RIPPLE = true
+    const val PREF_RGB_GLOW_INTENSITY = 1.0f
     @JvmField
     val PREF_THEME_DAY_NIGHT = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
     const val PREF_CUSTOM_ICON_NAMES = ""

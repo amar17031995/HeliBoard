@@ -9,12 +9,6 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Build
 import android.os.SystemClock
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -96,6 +91,7 @@ import helium314.keyboard.settings.preferences.ListPreference
 import helium314.keyboard.settings.preferences.Preference
 import helium314.keyboard.settings.preferences.SliderPreference
 import helium314.keyboard.settings.preferences.SwitchPreference
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 private data class PreviewRipple(
@@ -119,17 +115,19 @@ fun RgbBorderScreen(
     val showPrimaryColor = config.mode == RgbBorderMode.CUSTOM_GRADIENT ||
         config.palette == RgbColorPalette.CUSTOM_SINGLE
     val showSecondaryColor = config.mode == RgbBorderMode.CUSTOM_GRADIENT ||
-        (config.palette == RgbColorPalette.CUSTOM_SINGLE && config.mode == RgbBorderMode.BREATHING)
+        (config.palette == RgbColorPalette.CUSTOM_SINGLE &&
+            (config.mode == RgbBorderMode.BREATHING || config.mode == RgbBorderMode.BREATHING_PULSE))
 
     val items = listOfNotNull(
         Settings.PREF_RGB_BORDER_ENABLED,
         Settings.PREF_RGB_BORDER_MODE,
         if (showPalette) Settings.PREF_RGB_COLOR_PALETTE else null,
+        if (config.mode.isAnimated) Settings.PREF_RGB_BORDER_SPEED else null,
+        Settings.PREF_RGB_GLOW_INTENSITY,
         Settings.PREF_RGB_BORDER_TARGET,
         if (showPrimaryColor) Settings.PREF_RGB_BORDER_COLOR else null,
         if (showSecondaryColor) Settings.PREF_RGB_BORDER_COLOR_SECONDARY else null,
         Settings.PREF_RGB_BORDER_THICKNESS,
-        if (config.mode.isAnimated) Settings.PREF_RGB_BORDER_SPEED else null,
         Settings.PREF_RGB_BORDER_OPACITY,
         Settings.PREF_RGB_BORDER_CORNER_RADIUS,
         Settings.PREF_RGB_BORDER_GLOW,
@@ -162,6 +160,7 @@ fun RgbBorderScreen(
                             remove(Settings.PREF_RGB_BORDER_COLOR_SECONDARY)
                             remove(Settings.PREF_RGB_BORDER_THICKNESS)
                             remove(Settings.PREF_RGB_BORDER_SPEED)
+                            remove(Settings.PREF_RGB_GLOW_INTENSITY)
                             remove(Settings.PREF_RGB_BORDER_OPACITY)
                             remove(Settings.PREF_RGB_BORDER_CORNER_RADIUS)
                             remove(Settings.PREF_RGB_BORDER_GLOW)
@@ -178,23 +177,26 @@ fun RgbBorderScreen(
 @Composable
 private fun RgbBorderPreviewCard(config: RgbBorderConfig) {
     val density = LocalDensity.current.density
-    val phase = if (config.enabled && config.mode.isAnimated) {
-        val transition = rememberInfiniteTransition(label = "rgb_border_preview")
-        val animated by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(
-                    durationMillis = RgbBorderConfig.cycleDurationMs(config.speed).toInt(),
-                    easing = LinearEasing,
-                ),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "rgb_border_phase",
-        )
-        animated
-    } else {
-        0f
+    var phase by remember { mutableFloatStateOf(0f) }
+    var elapsedSec by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(config.enabled, config.mode, config.speed) {
+        if (!config.enabled || !config.mode.isAnimated) {
+            phase = 0f
+            return@LaunchedEffect
+        }
+        var lastMs = SystemClock.uptimeMillis()
+        while (true) {
+            withFrameNanos {
+                val nowMs = SystemClock.uptimeMillis()
+                val dtMs = RgbBorderConfig.clampFrameDeltaMs(nowMs - lastMs)
+                lastMs = nowMs
+                if (dtMs > 0L) {
+                    phase = RgbBorderConfig.advancePhase(phase, dtMs, config.speed)
+                    elapsedSec = RgbBorderConfig.advanceAnimTimeSec(elapsedSec, dtMs, config.speed)
+                }
+            }
+        }
     }
 
     val borderRenderer = remember { RgbBorderRenderer() }
@@ -206,7 +208,11 @@ private fun RgbBorderPreviewCard(config: RgbBorderConfig) {
             withFrameNanos {
                 val now = SystemClock.uptimeMillis()
                 rippleFrameTimeMs = now
-                previewRipples.removeAll { now - it.startTimeMs >= RgbKeyEffectsRenderer.RIPPLE_DURATION_MS }
+                val maxDur = maxOf(
+                    RgbKeyEffectsRenderer.RIPPLE_DURATION_MS,
+                    RgbKeyEffectsRenderer.LASER_DURATION_MS,
+                )
+                previewRipples.removeAll { now - it.startTimeMs >= maxDur }
             }
         }
     }
@@ -226,11 +232,19 @@ private fun RgbBorderPreviewCard(config: RgbBorderConfig) {
     val rippleStrokePaint = remember {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
         }
     }
     val rippleFillPaint = remember {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
+        }
+    }
+    val laserCorePaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            color = android.graphics.Color.WHITE
         }
     }
     val shaderMatrix = remember { Matrix() }
@@ -249,6 +263,10 @@ private fun RgbBorderPreviewCard(config: RgbBorderConfig) {
         )
     }
 
+    val hasUnderlay = config.enabled && config.mode.hasKeyUnderlayEffect
+    val glowStrength = RgbBorderConfig.clampGlowIntensity(config.glowIntensity)
+    val shouldDrawGlow = config.glowEnabled && glowStrength > 0.01f
+
     val cardModifier = Modifier
         .fillMaxWidth()
         .padding(16.dp)
@@ -265,17 +283,17 @@ private fun RgbBorderPreviewCard(config: RgbBorderConfig) {
             config.speed,
         ) {
             detectTapGestures { offset ->
-                if (!config.enabled || !config.touchRippleEnabled) return@detectTapGestures
+                if (!config.enabled) return@detectTapGestures
+                if (!config.touchRippleEnabled && config.mode != RgbBorderMode.LASER_CROSSHAIR) return@detectTapGestures
                 val xRatio = if (size.width > 0) offset.x / size.width.toFloat() else 0f
-                val livePhase = if (config.mode.isAnimated) RgbBorderConfig.synchronizedPhase(config.speed) else 0f
-                val color = RgbBorderConfig.sampleActiveColor(config, livePhase + xRatio * 0.55f)
+                val color = RgbBorderConfig.sampleActiveColor(config, phase + xRatio * 0.55f)
                 previewRipples.add(PreviewRipple(offset, SystemClock.uptimeMillis(), color))
             }
         }
 
     Box(modifier = cardModifier) {
         // Under-key flowing RGB glow layer drawn strictly beneath keycaps & labels.
-        if (config.enabled && config.mode == RgbBorderMode.PER_KEY_GLOW) {
+        if (hasUnderlay) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val canvas = drawContext.canvas.nativeCanvas
                 val supportsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P || !canvas.isHardwareAccelerated
@@ -286,27 +304,6 @@ private fun RgbBorderPreviewCard(config: RgbBorderConfig) {
                     config.palette,
                 )
                 val isSolid = RgbBorderConfig.usesSolidColor(config.mode, config.palette)
-                if (isSolid) {
-                    keyGlowPaint.shader = null
-                    keyGlowPaint.color = config.primaryColor
-                    keyFillPaint.shader = null
-                    keyFillPaint.color = config.primaryColor
-                } else {
-                    val grad = LinearGradient(
-                        0f,
-                        0f,
-                        size.width,
-                        size.height * 0.35f,
-                        colors,
-                        null,
-                        Shader.TileMode.REPEAT,
-                    )
-                    shaderMatrix.reset()
-                    shaderMatrix.setTranslate(phase * size.width, 0f)
-                    grad.setLocalMatrix(shaderMatrix)
-                    keyGlowPaint.shader = grad
-                    keyFillPaint.shader = grad
-                }
 
                 val pad = 8f * density
                 val toolbarH = 22f * density
@@ -320,11 +317,36 @@ private fun RgbBorderPreviewCard(config: RgbBorderConfig) {
                 val keyRect = RectF()
                 val radius = 5f * density
                 val baseAlpha = (config.opacity * 255f).roundToInt().coerceIn(0, 255)
+                val glowScale = glowStrength.coerceIn(0f, 2f)
 
-                keyGlowPaint.alpha = (baseAlpha * 0.62f).roundToInt().coerceIn(0, 255)
+                keyGlowPaint.shader = null
+                keyFillPaint.shader = null
                 keyGlowPaint.strokeWidth = 3f * density
-                keyGlowPaint.maskFilter = if (supportsBlur && config.glowEnabled) keyBlurFilter else null
-                keyFillPaint.alpha = (baseAlpha * 0.25f).roundToInt().coerceIn(0, 255)
+                keyGlowPaint.maskFilter = if (supportsBlur && shouldDrawGlow) keyBlurFilter else null
+
+                if (config.mode == RgbBorderMode.PER_KEY_GLOW) {
+                    if (isSolid) {
+                        keyGlowPaint.color = config.primaryColor
+                        keyFillPaint.color = config.primaryColor
+                    } else {
+                        val grad = LinearGradient(
+                            0f,
+                            0f,
+                            size.width,
+                            size.height * 0.35f,
+                            colors,
+                            null,
+                            Shader.TileMode.REPEAT,
+                        )
+                        shaderMatrix.reset()
+                        shaderMatrix.setTranslate(phase * size.width, 0f)
+                        grad.setLocalMatrix(shaderMatrix)
+                        keyGlowPaint.shader = grad
+                        keyFillPaint.shader = grad
+                    }
+                    keyGlowPaint.alpha = (baseAlpha * 0.62f * glowScale).roundToInt().coerceIn(0, 255)
+                    keyFillPaint.alpha = (baseAlpha * 0.25f * (0.4f + 0.6f * glowScale)).roundToInt().coerceIn(0, 255)
+                }
 
                 keyRows.forEachIndexed { rowIdx, row ->
                     val top = keysTop + rowIdx * (rowH + rowGap)
@@ -335,9 +357,86 @@ private fun RgbBorderPreviewCard(config: RgbBorderConfig) {
                         val weight = if (rowIdx == 2 && colIdx == 2) 3f else 1f
                         val kw = availW * (weight / totalWeight)
                         keyRect.set(curX, top, curX + kw, top + rowH)
-                        canvas.drawRoundRect(keyRect, radius, radius, keyFillPaint)
-                        if (config.glowEnabled) {
-                            canvas.drawRoundRect(keyRect, radius, radius, keyGlowPaint)
+                        val nx = if (size.width > 0f) keyRect.centerX() / size.width else 0f
+                        val ny = if (size.height > 0f) keyRect.centerY() / size.height else 0f
+
+                        when (config.mode) {
+                            RgbBorderMode.PER_KEY_GLOW -> {
+                                canvas.drawRoundRect(keyRect, radius, radius, keyFillPaint)
+                                if (shouldDrawGlow) {
+                                    canvas.drawRoundRect(keyRect, radius, radius, keyGlowPaint)
+                                }
+                            }
+                            RgbBorderMode.AURORA_WAVE -> {
+                                val wave = RgbKeyEffectsRenderer.auroraWaveIntensity(nx, ny, phase)
+                                val color = if (isSolid) config.primaryColor else RgbKeyEffectsRenderer.sampleAuroraColor(colors, nx, ny, phase)
+                                keyFillPaint.color = color
+                                keyFillPaint.alpha = (baseAlpha * wave * 0.34f * (0.4f + 0.6f * glowScale)).roundToInt().coerceIn(0, 255)
+                                canvas.drawRoundRect(keyRect, radius, radius, keyFillPaint)
+                                if (shouldDrawGlow) {
+                                    keyGlowPaint.color = color
+                                    keyGlowPaint.alpha = (baseAlpha * wave * 0.72f * glowScale).roundToInt().coerceIn(0, 255)
+                                    canvas.drawRoundRect(keyRect, radius, radius, keyGlowPaint)
+                                }
+                            }
+                            RgbBorderMode.STARLIGHT_SPARKLE -> {
+                                val seed = (rowIdx * 11 + colIdx * 7) * 0.618f
+                                val cycle = (elapsedSec * 0.9f + seed) % 1.4f
+                                val twinkle = if (cycle < 0.7f) {
+                                    val p = cycle / 0.7f
+                                    if (p < 0.25f) (p / 0.25f) else ((1f - p) / 0.75f).pow(1.8f)
+                                } else {
+                                    0.08f
+                                }
+                                val color = if (isSolid) config.primaryColor else RgbBorderConfig.sampleColor(colors, seed + rowIdx * 0.17f)
+                                val tint = RgbBorderConfig.interpolateColor(color, android.graphics.Color.WHITE, 0.35f * twinkle)
+                                keyFillPaint.color = tint
+                                keyFillPaint.alpha = (baseAlpha * twinkle * 0.42f * (0.4f + 0.6f * glowScale)).roundToInt().coerceIn(0, 255)
+                                canvas.drawRoundRect(keyRect, radius, radius, keyFillPaint)
+                                if (shouldDrawGlow && twinkle > 0.12f) {
+                                    keyGlowPaint.color = color
+                                    keyGlowPaint.alpha = (baseAlpha * twinkle * 0.85f * glowScale).roundToInt().coerceIn(0, 255)
+                                    canvas.drawRoundRect(keyRect, radius, radius, keyGlowPaint)
+                                }
+                            }
+                            RgbBorderMode.LASER_CROSSHAIR -> {
+                                val color = if (isSolid) config.primaryColor else RgbBorderConfig.sampleColor(colors, phase + nx * 0.5f)
+                                keyGlowPaint.color = color
+                                keyGlowPaint.alpha = (baseAlpha * 0.22f * (0.4f + 0.6f * glowScale)).roundToInt().coerceIn(0, 255)
+                                keyGlowPaint.strokeWidth = 1.2f * density
+                                canvas.drawRoundRect(keyRect, radius, radius, keyGlowPaint)
+                                keyGlowPaint.strokeWidth = 3f * density
+                            }
+                            RgbBorderMode.BREATHING_PULSE -> {
+                                val factor = RgbBorderConfig.calmBreathingFactor(phase)
+                                val color = if (isSolid) {
+                                    val blend = (factor - 0.18f) / 0.82f
+                                    RgbBorderConfig.interpolateColor(config.secondaryColor, config.primaryColor, blend)
+                                } else {
+                                    RgbBorderConfig.sampleColor(colors, phase * 0.5f)
+                                }
+                                keyFillPaint.color = color
+                                keyFillPaint.alpha = (baseAlpha * factor * 0.32f * (0.4f + 0.6f * glowScale)).roundToInt().coerceIn(0, 255)
+                                canvas.drawRoundRect(keyRect, radius, radius, keyFillPaint)
+                                if (shouldDrawGlow) {
+                                    keyGlowPaint.color = color
+                                    keyGlowPaint.alpha = (baseAlpha * factor * 0.72f * glowScale).roundToInt().coerceIn(0, 255)
+                                    canvas.drawRoundRect(keyRect, radius, radius, keyGlowPaint)
+                                }
+                            }
+                            RgbBorderMode.FIRE_PLASMA -> {
+                                val heat = RgbKeyEffectsRenderer.firePlasmaIntensity(nx, ny, elapsedSec)
+                                val color = if (isSolid) config.primaryColor else RgbKeyEffectsRenderer.sampleFirePlasmaColor(colors, nx, ny, phase, elapsedSec)
+                                keyFillPaint.color = color
+                                keyFillPaint.alpha = (baseAlpha * heat * 0.38f * (0.4f + 0.6f * glowScale)).roundToInt().coerceIn(0, 255)
+                                canvas.drawRoundRect(keyRect, radius, radius, keyFillPaint)
+                                if (shouldDrawGlow) {
+                                    keyGlowPaint.color = color
+                                    keyGlowPaint.alpha = (baseAlpha * heat * 0.78f * glowScale).roundToInt().coerceIn(0, 255)
+                                    canvas.drawRoundRect(keyRect, radius, radius, keyGlowPaint)
+                                }
+                            }
+                            else -> Unit
                         }
                         curX += kw + colGap
                     }
@@ -361,9 +460,13 @@ private fun RgbBorderPreviewCard(config: RgbBorderConfig) {
                     .background(Color(0xFF23262C)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (config.enabled && config.touchRippleEnabled) {
+                if (config.enabled && (config.touchRippleEnabled || config.mode == RgbBorderMode.LASER_CROSSHAIR)) {
                     Text(
-                        text = stringResource(R.string.rgb_touch_ripple),
+                        text = if (config.mode == RgbBorderMode.LASER_CROSSHAIR) {
+                            stringResource(R.string.rgb_border_mode_laser_crosshair)
+                        } else {
+                            stringResource(R.string.rgb_touch_ripple)
+                        },
                         color = Color(0x88FFFFFF),
                         fontSize = 9.sp,
                         maxLines = 1,
@@ -390,10 +493,7 @@ private fun RgbBorderPreviewCard(config: RgbBorderConfig) {
                                     .fillMaxSize()
                                     .clip(RoundedCornerShape(5.dp))
                                     .background(
-                                        if (config.enabled && config.mode == RgbBorderMode.PER_KEY_GLOW)
-                                            Color(0xE0282C34)
-                                        else
-                                            Color(0xFF2D3139)
+                                        if (hasUnderlay) Color(0xD8282C34) else Color(0xFF2D3139)
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -410,28 +510,55 @@ private fun RgbBorderPreviewCard(config: RgbBorderConfig) {
             }
         }
 
-        // Touch reactive ripples rendered smoothly when tapping preview keys.
-        if (config.enabled && config.touchRippleEnabled && previewRipples.isNotEmpty()) {
+        // Touch reactive ripples and Laser Crosshair beams rendered smoothly when tapping preview keys.
+        if (config.enabled && previewRipples.isNotEmpty()) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val canvas = drawContext.canvas.nativeCanvas
                 val maxR = size.height * 0.62f
                 previewRipples.forEach { ripple ->
-                    val progress = ((rippleFrameTimeMs - ripple.startTimeMs).toFloat() /
-                        RgbKeyEffectsRenderer.RIPPLE_DURATION_MS).coerceIn(0f, 1f)
-                    RgbKeyEffectsRenderer.drawPreviewRipple(
-                        canvas = canvas,
-                        centerX = ripple.center.x,
-                        centerY = ripple.center.y,
-                        maxRadius = maxR,
-                        progress = progress,
-                        color = ripple.color,
-                        opacity = config.opacity,
-                        density = density,
-                        glowEnabled = config.glowEnabled,
-                        strokePaint = rippleStrokePaint,
-                        fillPaint = rippleFillPaint,
-                        blurFilter = rippleBlurFilter,
-                    )
+                    if (config.mode == RgbBorderMode.LASER_CROSSHAIR) {
+                        val laserProgress = ((rippleFrameTimeMs - ripple.startTimeMs).toFloat() /
+                            RgbKeyEffectsRenderer.LASER_DURATION_MS).coerceIn(0f, 1f)
+                        if (laserProgress < 1f) {
+                            RgbKeyEffectsRenderer.drawPreviewLaserCrosshair(
+                                canvas = canvas,
+                                centerX = ripple.center.x,
+                                centerY = ripple.center.y,
+                                width = size.width,
+                                height = size.height,
+                                progress = laserProgress,
+                                color = ripple.color,
+                                opacity = config.opacity,
+                                density = density,
+                                glowEnabled = config.glowEnabled,
+                                glowIntensity = config.glowIntensity,
+                                beamPaint = rippleStrokePaint,
+                                corePaint = laserCorePaint,
+                                blurFilter = rippleBlurFilter,
+                            )
+                        }
+                    }
+                    if (config.touchRippleEnabled) {
+                        val progress = ((rippleFrameTimeMs - ripple.startTimeMs).toFloat() /
+                            RgbKeyEffectsRenderer.RIPPLE_DURATION_MS).coerceIn(0f, 1f)
+                        if (progress < 1f) {
+                            RgbKeyEffectsRenderer.drawPreviewRipple(
+                                canvas = canvas,
+                                centerX = ripple.center.x,
+                                centerY = ripple.center.y,
+                                maxRadius = maxR,
+                                progress = progress,
+                                color = ripple.color,
+                                opacity = config.opacity,
+                                density = density,
+                                glowEnabled = config.glowEnabled,
+                                strokePaint = rippleStrokePaint,
+                                fillPaint = rippleFillPaint,
+                                blurFilter = rippleBlurFilter,
+                                glowIntensity = config.glowIntensity,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -571,6 +698,11 @@ private fun rgbBorderModeDisplayName(mode: RgbBorderMode): String = when (mode) 
     RgbBorderMode.CUSTOM_GRADIENT -> stringResource(R.string.rgb_border_mode_custom_gradient)
     RgbBorderMode.STATIC -> stringResource(R.string.rgb_border_mode_static)
     RgbBorderMode.PER_KEY_GLOW -> stringResource(R.string.rgb_border_mode_per_key_glow)
+    RgbBorderMode.AURORA_WAVE -> stringResource(R.string.rgb_border_mode_aurora_wave)
+    RgbBorderMode.STARLIGHT_SPARKLE -> stringResource(R.string.rgb_border_mode_starlight_sparkle)
+    RgbBorderMode.LASER_CROSSHAIR -> stringResource(R.string.rgb_border_mode_laser_crosshair)
+    RgbBorderMode.BREATHING_PULSE -> stringResource(R.string.rgb_border_mode_breathing_pulse)
+    RgbBorderMode.FIRE_PLASMA -> stringResource(R.string.rgb_border_mode_fire_plasma)
 }
 
 @Composable
@@ -673,6 +805,15 @@ fun createRgbBorderSettings(context: android.content.Context) = listOf(
             default = Defaults.PREF_RGB_BORDER_SPEED,
             range = RgbBorderConfig.MIN_SPEED..RgbBorderConfig.MAX_SPEED,
             description = { String.format("%.2fx", it) },
+        ) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
+    },
+    Setting(context, Settings.PREF_RGB_GLOW_INTENSITY, R.string.rgb_glow_intensity) { setting ->
+        SliderPreference(
+            name = setting.title,
+            key = setting.key,
+            default = Defaults.PREF_RGB_GLOW_INTENSITY,
+            range = RgbBorderConfig.MIN_GLOW_INTENSITY..RgbBorderConfig.MAX_GLOW_INTENSITY,
+            description = { "${(it * 100f).roundToInt()}%" },
         ) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
     },
     Setting(context, Settings.PREF_RGB_BORDER_OPACITY, R.string.rgb_border_opacity) { setting ->

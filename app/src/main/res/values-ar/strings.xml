@@ -562,4 +562,11 @@
     <string name="delete_swipe_letters">أحرف</string>
     <string name="delete_swipe_words">كلمات</string>
     <string name="gesture_data_single_instance_per_word">أظهر فقط مدخل واحد لكل كلمة</string>
+    <string name="rgb_border_mode_aurora_wave">شفق قطبي</string>
+    <string name="rgb_border_mode_starlight_sparkle">نجوم متلألئة</string>
+    <string name="rgb_border_mode_laser_crosshair">تقاطع الليزر</string>
+    <string name="rgb_border_mode_breathing_pulse">نبض هادئ</string>
+    <string name="rgb_border_mode_fire_plasma">نار وبلازما</string>
+    <string name="rgb_border_speed">سرعة الحركة</string>
+    <string name="rgb_glow_intensity">شدة التوهج</string>
 </resources>
