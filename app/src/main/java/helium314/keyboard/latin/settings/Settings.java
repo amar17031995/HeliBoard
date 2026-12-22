@@ -65,6 +65,7 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public static final String PREF_USER_ALL_COLORS_PREFIX = "user_all_colors_";
     public static final String PREF_USER_MORE_COLORS_PREFIX = "user_more_colors_";
     public static final String PREF_RGB_BORDER_ENABLED = "rgb_border_enabled";
+    public static final String PREF_RGB_BORDER_OUTER_ENABLED = "rgb_border_outer_enabled";
     public static final String PREF_RGB_BORDER_MODE = "rgb_border_mode";
     public static final String PREF_RGB_BORDER_TARGET = "rgb_border_target";
     public static final String PREF_RGB_BORDER_COLOR = "rgb_border_color";
@@ -201,6 +202,7 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public static final String PREF_TOOLBAR_KEYS = "toolbar_keys";
     public static final String PREF_AUTO_SHOW_TOOLBAR = "auto_show_toolbar";
     public static final String PREF_AUTO_HIDE_TOOLBAR = "auto_hide_toolbar";
+    public static final String PREF_SUGGEST_RECENT_SCREENSHOTS = "suggest_recent_screenshots";
     public static final String PREF_CLIPBOARD_TOOLBAR_KEYS = "clipboard_toolbar_keys";
     public static final String PREF_ABC_AFTER_EMOJI = "abc_after_emoji";
     public static final String PREF_ABC_AFTER_CLIP = "abc_after_clip";

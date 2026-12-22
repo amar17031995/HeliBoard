@@ -729,6 +729,8 @@ New dictionary:
     <string name="key_borders">Key borders</string>
     <!-- Option for enabling customizable animated RGB border lighting around the keyboard -->
     <string name="rgb_border_lighting">RGB border lighting</string>
+    <string name="rgb_border_outer_enabled">Show Outer Keyboard Border</string>
+    <string name="rgb_border_outer_enabled_summary">Hide only the outer RGB frame; per-key glow, touch ripples, and dynamic lighting remain active</string>
     <!-- Option to open RGB border lighting customization screen -->
     <string name="rgb_border_customize">Customize RGB border lighting</string>
     <!-- Title for RGB border animation mode setting -->
@@ -1046,6 +1048,10 @@ New dictionary:
     <string name="auto_hide_toolbar">Auto hide toolbar</string>
     <!-- Description of the setting for hiding the toolbar automatically -->
     <string name="auto_hide_toolbar_summary">Hide the toolbar when suggestions become available</string>
+    <string name="suggest_recent_screenshots">Suggest recent screenshots</string>
+    <string name="suggest_recent_screenshots_summary">Show a screenshot captured in the last minute; image access is requested only when enabled</string>
+    <string name="screenshot_suggestion_label">Screenshot</string>
+    <string name="dismiss_screenshot_suggestion">Dismiss screenshot suggestion</string>
     <!-- Toast message shown when content is copied to the clipboard -->
     <string name="toast_msg_clipboard_copy">Content copied</string>
     <!-- Title of the setting to customize icons for keyboard and toolbar keys -->

@@ -79,7 +79,7 @@ class RgbBorderRenderer(private val hostView: View? = null) {
 
     fun getConfig(): RgbBorderConfig = config
 
-    fun isEnabled(): Boolean = config.enabled
+    fun isEnabled(): Boolean = config.enabled && config.showOuterBorder
 
     fun updateConfig(newConfig: RgbBorderConfig) {
         val shaderInvalidated = config.mode != newConfig.mode ||
@@ -126,6 +126,7 @@ class RgbBorderRenderer(private val hostView: View? = null) {
     private fun shouldAnimate(): Boolean =
         hostView != null &&
             config.enabled &&
+            config.showOuterBorder &&
             config.mode.isAnimated &&
             isAttached &&
             isWindowVisible &&
