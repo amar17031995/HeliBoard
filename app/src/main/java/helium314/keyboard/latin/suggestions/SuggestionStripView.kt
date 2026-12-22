@@ -281,6 +281,32 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     }
 
     fun setClipboardImageSuggestion(thumbnail: Bitmap, onSend: Runnable, onDismiss: Runnable) {
+        setImageSuggestion(
+            thumbnail,
+            onSend,
+            onDismiss,
+            context.getString(R.string.clipboard_image_suggestion_label),
+            context.getString(R.string.dismiss_clipboard_image_suggestion),
+        )
+    }
+
+    fun setRecentScreenshotSuggestion(thumbnail: Bitmap, onSend: Runnable, onDismiss: Runnable) {
+        setImageSuggestion(
+            thumbnail,
+            onSend,
+            onDismiss,
+            context.getString(R.string.recent_screenshot_suggestion_label),
+            context.getString(R.string.dismiss_recent_screenshot_suggestion),
+        )
+    }
+
+    private fun setImageSuggestion(
+        thumbnail: Bitmap,
+        onSend: Runnable,
+        onDismiss: Runnable,
+        imageDescription: String,
+        dismissDescription: String,
+    ) {
         clear()
         isExternalSuggestionVisible = true
         val chip = LinearLayout(context).apply {
@@ -298,12 +324,12 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         val image = ImageView(context).apply {
             setImageBitmap(thumbnail)
             scaleType = ImageView.ScaleType.CENTER_CROP
-            contentDescription = context.getString(R.string.clipboard_image_suggestion_label)
+            contentDescription = imageDescription
             layoutParams = LinearLayout.LayoutParams(40.dpToPx(resources), 40.dpToPx(resources))
         }
         val close = TextView(context).apply {
             text = "×"
-            contentDescription = context.getString(R.string.dismiss_clipboard_image_suggestion)
+            contentDescription = dismissDescription
             gravity = Gravity.CENTER
             setTextColor(Settings.getValues().mColors.get(ColorType.KEY_TEXT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
