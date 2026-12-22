@@ -792,7 +792,8 @@ New dictionary:
     <!-- Title for RGB border corner radius slider -->
     <string name="rgb_border_corner_radius">Corner radius</string>
     <!-- Title for RGB border soft glow halo toggle -->
-    <string name="rgb_border_glow">Soft glow effect</string>
+    <string name="rgb_border_glow">Per-key RGB glow</string>
+    <string name="rgb_border_glow_summary">Show a soft glow around RGB-lit keys</string>
     <!-- Title for touch reactive ripple toggle -->
     <string name="rgb_touch_ripple">Touch reactive ripple</string>
     <!-- Summary for touch reactive ripple toggle -->
@@ -1048,10 +1049,8 @@ New dictionary:
     <string name="auto_hide_toolbar">Auto hide toolbar</string>
     <!-- Description of the setting for hiding the toolbar automatically -->
     <string name="auto_hide_toolbar_summary">Hide the toolbar when suggestions become available</string>
-    <string name="suggest_recent_screenshots">Suggest recent screenshots</string>
-    <string name="suggest_recent_screenshots_summary">Show a screenshot captured in the last minute; image access is requested only when enabled</string>
-    <string name="screenshot_suggestion_label">Screenshot</string>
-    <string name="dismiss_screenshot_suggestion">Dismiss screenshot suggestion</string>
+    <string name="clipboard_image_suggestion_label">Image from clipboard</string>
+    <string name="dismiss_clipboard_image_suggestion">Dismiss clipboard image suggestion</string>
     <!-- Toast message shown when content is copied to the clipboard -->
     <string name="toast_msg_clipboard_copy">Content copied</string>
     <!-- Title of the setting to customize icons for keyboard and toolbar keys -->

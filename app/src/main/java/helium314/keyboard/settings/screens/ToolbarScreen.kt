@@ -2,8 +2,6 @@
 package helium314.keyboard.settings.screens
 
 import android.content.Context
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -18,7 +16,6 @@ import helium314.keyboard.keyboard.KeyboardSwitcher
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
-import helium314.keyboard.latin.ScreenshotSuggestionObserver
 import helium314.keyboard.latin.utils.GestureDataGatheringSettings.filterBackgroundGatheringToolbarKeys
 import helium314.keyboard.latin.utils.Log
 import helium314.keyboard.latin.utils.ToolbarMode
@@ -51,7 +48,6 @@ fun ToolbarScreen(
         || !prefs.getBoolean(Settings.PREF_TOOLBAR_HIDING_GLOBAL, Defaults.PREF_TOOLBAR_HIDING_GLOBAL)
     val items = listOf(
         Settings.PREF_TOOLBAR_MODE,
-        Settings.PREF_SUGGEST_RECENT_SCREENSHOTS,
         if (toolbarMode == ToolbarMode.HIDDEN) Settings.PREF_TOOLBAR_HIDING_GLOBAL else null,
         if (toolbarMode != ToolbarMode.HIDDEN) Settings.PREF_TOOLBAR_SWIPE_DOWN_TO_HIDE else null,
         when (toolbarMode) {
@@ -97,29 +93,6 @@ fun createToolbarSettings(context: Context) = listOf(
     },
     Setting(context, Settings.PREF_TOOLBAR_SWIPE_DOWN_TO_HIDE, R.string.toolbar_swipe_down_to_hide, R.string.toolbar_swipe_down_to_hide_summary) {
         SwitchPreference(it, Defaults.PREF_TOOLBAR_SWIPE_DOWN_TO_HIDE)
-    },
-    Setting(context, Settings.PREF_SUGGEST_RECENT_SCREENSHOTS, R.string.suggest_recent_screenshots, R.string.suggest_recent_screenshots_summary) { setting ->
-        val ctx = LocalContext.current
-        val prefs = ctx.prefs()
-        val permissionRequest = rememberLauncherForActivityResult(
-            ActivityResultContracts.RequestMultiplePermissions()
-        ) {
-            if (ScreenshotSuggestionObserver.hasReadPermission(ctx)) {
-                prefs.edit { putBoolean(setting.key, true) }
-            }
-        }
-        SwitchPreference(
-            setting,
-            Defaults.PREF_SUGGEST_RECENT_SCREENSHOTS,
-            allowCheckedChange = { enabled ->
-                if (!enabled || ScreenshotSuggestionObserver.hasReadPermission(ctx)) {
-                    true
-                } else {
-                    permissionRequest.launch(ScreenshotSuggestionObserver.readPermissions())
-                    false
-                }
-            },
-        )
     },
     Setting(context, Settings.PREF_TOOLBAR_KEYS, R.string.toolbar_keys) {
         val keys = Defaults.PREF_TOOLBAR_KEYS.filterBackgroundGatheringToolbarKeys(LocalContext.current.prefs())

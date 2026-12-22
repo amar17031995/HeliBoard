@@ -247,4 +247,26 @@ class RgbBorderConfigTest {
         assertFalse(custom.glowEnabled)
         assertFalse(custom.touchRippleEnabled)
     }
+
+    @Test
+    fun disablingOuterBorderKeepsKeyLightingAndRipplesConfigured() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.prefs()
+        prefs.edit(commit = true) {
+            clear()
+            putBoolean(Settings.PREF_RGB_BORDER_ENABLED, true)
+            putBoolean(Settings.PREF_RGB_BORDER_OUTER_ENABLED, false)
+            putBoolean(Settings.PREF_RGB_BORDER_GLOW, true)
+            putBoolean(Settings.PREF_RGB_TOUCH_RIPPLE, true)
+            putString(Settings.PREF_RGB_BORDER_MODE, RgbBorderMode.AURORA_WAVE.prefValue)
+        }
+
+        val config = RgbBorderConfig.fromPreferences(prefs)
+
+        assertTrue(config.enabled)
+        assertFalse(config.showOuterBorder)
+        assertTrue(config.mode.hasKeyUnderlayEffect)
+        assertTrue(config.glowEnabled)
+        assertTrue(config.touchRippleEnabled)
+    }
 }

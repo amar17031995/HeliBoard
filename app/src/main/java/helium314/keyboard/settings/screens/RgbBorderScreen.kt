@@ -119,8 +119,9 @@ fun RgbBorderScreen(
             (config.mode == RgbBorderMode.BREATHING || config.mode == RgbBorderMode.BREATHING_PULSE))
 
     val items = listOfNotNull(
-        Settings.PREF_RGB_BORDER_ENABLED,
         Settings.PREF_RGB_BORDER_MODE,
+        Settings.PREF_RGB_BORDER_GLOW,
+        Settings.PREF_RGB_BORDER_OUTER_ENABLED,
         if (showPalette) Settings.PREF_RGB_COLOR_PALETTE else null,
         if (config.mode.isAnimated) Settings.PREF_RGB_BORDER_SPEED else null,
         Settings.PREF_RGB_GLOW_INTENSITY,
@@ -130,9 +131,8 @@ fun RgbBorderScreen(
         Settings.PREF_RGB_BORDER_THICKNESS,
         Settings.PREF_RGB_BORDER_OPACITY,
         Settings.PREF_RGB_BORDER_CORNER_RADIUS,
-        Settings.PREF_RGB_BORDER_GLOW,
         Settings.PREF_RGB_TOUCH_RIPPLE,
-    )
+    ).distinct()
 
     SearchSettingsScreen(
         onClickBack = onClickBack,
@@ -839,7 +839,7 @@ fun createRgbBorderSettings(context: android.content.Context) = listOf(
             description = { "${it.roundToInt()} dp" },
         ) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
     },
-    Setting(context, Settings.PREF_RGB_BORDER_GLOW, R.string.rgb_border_glow) {
+    Setting(context, Settings.PREF_RGB_BORDER_GLOW, R.string.rgb_border_glow, R.string.rgb_border_glow_summary) {
         SwitchPreference(it, Defaults.PREF_RGB_BORDER_GLOW) {
             KeyboardSwitcher.getInstance().setThemeNeedsReload()
         }
