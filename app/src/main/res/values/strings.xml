@@ -180,6 +180,8 @@
     <string name="suggest_clipboard_content">Suggest clipboard content</string>
     <!-- Description for the "suggest clipboard content" option. This makes the primary clipboard content visible in the suggestion strip view. -->
     <string name="suggest_clipboard_content_summary">Show recently copied clipboard content as a suggestion</string>
+    <string name="suggest_recent_screenshots">Suggest recent screenshots</string>
+    <string name="suggest_recent_screenshots_summary">Show recently taken screenshots in the suggestion strip</string>
     <!-- Option to enable gesture input. The user can input a word by tracing the letters of a word without releasing the finger from the screen.-->
     <string name="gesture_input">Enable gesture typing</string>
     <!-- Description for "gesture_input" option. The user can input a word by tracing the letters of a word without releasing the finger from the screen.-->
@@ -1051,6 +1053,8 @@ New dictionary:
     <string name="auto_hide_toolbar_summary">Hide the toolbar when suggestions become available</string>
     <string name="clipboard_image_suggestion_label">Image from clipboard</string>
     <string name="dismiss_clipboard_image_suggestion">Dismiss clipboard image suggestion</string>
+    <string name="recent_screenshot_suggestion_label">Recent screenshot</string>
+    <string name="dismiss_recent_screenshot_suggestion">Dismiss recent screenshot suggestion</string>
     <!-- Toast message shown when content is copied to the clipboard -->
     <string name="toast_msg_clipboard_copy">Content copied</string>
     <!-- Title of the setting to customize icons for keyboard and toolbar keys -->

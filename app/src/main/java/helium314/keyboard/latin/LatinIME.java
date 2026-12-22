@@ -11,6 +11,7 @@ import android.content.Context;
 import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.ClipboardManager;
+import android.content.ContentUris;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.content.res.Resources;
@@ -25,6 +26,7 @@ import android.os.Debug;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
+import android.provider.MediaStore;
 import android.util.Size;
 import android.view.KeyEvent;
 import android.view.View;
@@ -145,6 +147,9 @@ public class LatinIME extends InputMethodService implements
     private long mClipboardSuggestionRequestId;
     private String mDismissedClipboardImageKey;
     private String mShownClipboardImageKey;
+    private long mRecentScreenshotRequestId;
+    private String mDismissedRecentScreenshotKey;
+    private String mShownRecentScreenshotKey;
 
     private RichInputMethodManager mRichImm;
     final KeyboardSwitcher mKeyboardSwitcher;
@@ -943,6 +948,7 @@ public class LatinIME extends InputMethodService implements
             }
         }
         refreshClipboardImageSuggestion();
+        refreshRecentScreenshotSuggestion();
 
         mainKeyboardView.setMainDictionaryAvailability(mDictionaryFacilitator.hasAtLeastOneInitializedMainDictionary());
         mainKeyboardView.setKeyPreviewPopupEnabled(currentSettingsValues.mKeyPreviewPopupOn);
@@ -984,7 +990,9 @@ public class LatinIME extends InputMethodService implements
     void onFinishInputViewInternal(final boolean finishingInput) {
         super.onFinishInputView(finishingInput);
         mClipboardSuggestionRequestId++;
+        mRecentScreenshotRequestId++;
         mShownClipboardImageKey = null;
+        mShownRecentScreenshotKey = null;
         if (hasSuggestionStripView()) {
             mSuggestionStripView.clearClipboardImageSuggestion();
         }
@@ -1030,7 +1038,7 @@ public class LatinIME extends InputMethodService implements
         mClipboardImageExecutor.execute(() -> {
             final Bitmap thumbnail;
             try {
-                thumbnail = loadClipboardImageThumbnail(image.uri);
+                thumbnail = loadImageThumbnail(image.uri);
             } catch (IOException | IllegalArgumentException | SecurityException e) {
                 android.util.Log.w(TAG, "Unable to load clipboard image thumbnail", e);
                 return;
@@ -1043,6 +1051,7 @@ public class LatinIME extends InputMethodService implements
                 if (requestId != mClipboardSuggestionRequestId
                         || !isInputViewShown()
                         || !hasSuggestionStripView()
+                        || mShownRecentScreenshotKey != null
                         || image.key.equals(mDismissedClipboardImageKey)) {
                     return;
                 }
@@ -1053,6 +1062,115 @@ public class LatinIME extends InputMethodService implements
                         () -> dismissClipboardImageSuggestion(image.key));
             });
         });
+    }
+
+    private void refreshRecentScreenshotSuggestion() {
+        if (!hasSuggestionStripView()) return;
+
+        final long requestId = ++mRecentScreenshotRequestId;
+        if (!mSettings.getCurrent().mSuggestRecentScreenshots) {
+            clearRecentScreenshotSuggestion();
+            return;
+        }
+
+        mClipboardImageExecutor.execute(() -> {
+            final ScreenshotImage image = getRecentScreenshot();
+            final Bitmap thumbnail;
+            try {
+                thumbnail = image == null ? null : loadImageThumbnail(image.uri);
+            } catch (IOException | IllegalArgumentException | SecurityException e) {
+                android.util.Log.w(TAG, "Unable to load recent screenshot thumbnail", e);
+                return;
+            }
+
+            mClipboardSuggestionHandler.post(() -> {
+                if (requestId != mRecentScreenshotRequestId
+                        || !isInputViewShown()
+                        || !hasSuggestionStripView()) {
+                    return;
+                }
+                if (image == null || thumbnail == null
+                        || image.key.equals(mDismissedRecentScreenshotKey)) {
+                    clearRecentScreenshotSuggestion();
+                    return;
+                }
+                mClipboardSuggestionRequestId++;
+                mShownClipboardImageKey = null;
+                mShownRecentScreenshotKey = image.key;
+                mSuggestionStripView.setRecentScreenshotSuggestion(
+                        thumbnail,
+                        () -> commitRecentScreenshot(image),
+                        () -> dismissRecentScreenshotSuggestion(image.key));
+            });
+        });
+    }
+
+    private void clearRecentScreenshotSuggestion() {
+        if (mShownRecentScreenshotKey == null) return;
+        mShownRecentScreenshotKey = null;
+        if (hasSuggestionStripView()) {
+            mSuggestionStripView.clearClipboardImageSuggestion();
+            removeExternalSuggestions();
+        }
+    }
+
+    @Nullable
+    private ScreenshotImage getRecentScreenshot() {
+        final long now = System.currentTimeMillis();
+        final long cutoffSeconds = (now - TimeUnit.SECONDS.toMillis(30)) / 1000L;
+        final String[] projection;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            projection = new String[] {
+                    MediaStore.Images.Media._ID,
+                    MediaStore.Images.Media.DATE_ADDED,
+                    MediaStore.Images.Media.RELATIVE_PATH,
+                    MediaStore.Images.Media.DATA,
+                    MediaStore.Images.Media.MIME_TYPE
+            };
+        } else {
+            projection = new String[] {
+                    MediaStore.Images.Media._ID,
+                    MediaStore.Images.Media.DATE_ADDED,
+                    MediaStore.Images.Media.DATA,
+                    MediaStore.Images.Media.MIME_TYPE
+            };
+        }
+
+        try (android.database.Cursor cursor = getContentResolver().query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                MediaStore.Images.Media.DATE_ADDED + " >= ?",
+                new String[] { Long.toString(cutoffSeconds) },
+                MediaStore.Images.Media.DATE_ADDED + " DESC")) {
+            if (cursor == null) return null;
+            final int idIndex = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID);
+            final int dateIndex = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED);
+            final int dataIndex = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATA);
+            final int mimeIndex = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.MIME_TYPE);
+            final int relativePathIndex = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                    ? cursor.getColumnIndexOrThrow(MediaStore.Images.Media.RELATIVE_PATH)
+                    : -1;
+            while (cursor.moveToNext()) {
+                final long dateAddedMs = cursor.getLong(dateIndex) * 1000L;
+                final long ageMs = now - dateAddedMs;
+                if (ageMs < 0 || ageMs > TimeUnit.SECONDS.toMillis(30)) continue;
+                final String relativePath = relativePathIndex < 0 ? null : cursor.getString(relativePathIndex);
+                final String data = cursor.getString(dataIndex);
+                if (!containsScreenshot(relativePath) && !containsScreenshot(data)) continue;
+
+                final Uri uri = ContentUris.withAppendedId(
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cursor.getLong(idIndex));
+                final String mimeType = cursor.getString(mimeIndex);
+                return new ScreenshotImage(uri, mimeType == null ? "image/*" : mimeType, dateAddedMs);
+            }
+        } catch (SecurityException | IllegalArgumentException e) {
+            android.util.Log.w(TAG, "Unable to query recent screenshots", e);
+        }
+        return null;
+    }
+
+    private static boolean containsScreenshot(@Nullable String path) {
+        return path != null && path.toLowerCase(Locale.ROOT).contains("screenshot");
     }
 
     @Nullable
@@ -1104,7 +1222,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     @Nullable
-    private Bitmap loadClipboardImageThumbnail(final Uri uri) throws IOException {
+    private Bitmap loadImageThumbnail(final Uri uri) throws IOException {
         final int thumbnailSize = Math.max(1,
                 (int)(48 * getResources().getDisplayMetrics().density));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -1144,10 +1262,36 @@ public class LatinIME extends InputMethodService implements
         dismissClipboardImageSuggestion(image.key);
     }
 
+    private void commitRecentScreenshot(final ScreenshotImage image) {
+        final EditorInfo editorInfo = getCurrentInputEditorInfo();
+        if (editorInfo == null) {
+            android.util.Log.w(TAG, "Cannot commit recent screenshot without an active input field");
+            dismissRecentScreenshotSuggestion(image.key);
+            return;
+        }
+        final ClipDescription description = new ClipDescription(
+                getString(R.string.recent_screenshot_suggestion_label),
+                new String[] { image.mimeType });
+        final InputContentInfoCompat content = new InputContentInfoCompat(image.uri, description, null);
+        if (!mInputLogic.mConnection.commitContent(content, editorInfo)) {
+            android.util.Log.w(TAG, "Active input field did not accept the recent screenshot");
+        }
+        dismissRecentScreenshotSuggestion(image.key);
+    }
+
     private void dismissClipboardImageSuggestion(final String key) {
         mDismissedClipboardImageKey = key;
         mShownClipboardImageKey = null;
         mClipboardSuggestionRequestId++;
+        if (hasSuggestionStripView()) {
+            mSuggestionStripView.clearClipboardImageSuggestion();
+        }
+    }
+
+    private void dismissRecentScreenshotSuggestion(final String key) {
+        mDismissedRecentScreenshotKey = key;
+        mShownRecentScreenshotKey = null;
+        mRecentScreenshotRequestId++;
         if (hasSuggestionStripView()) {
             mSuggestionStripView.clearClipboardImageSuggestion();
         }
@@ -1159,6 +1303,18 @@ public class LatinIME extends InputMethodService implements
         final String key;
 
         ClipboardImage(final Uri uri, final String mimeType, final long timestamp) {
+            this.uri = uri;
+            this.mimeType = mimeType;
+            this.key = uri.toString() + "@" + timestamp;
+        }
+    }
+
+    private static final class ScreenshotImage {
+        final Uri uri;
+        final String mimeType;
+        final String key;
+
+        ScreenshotImage(final Uri uri, final String mimeType, final long timestamp) {
             this.uri = uri;
             this.mimeType = mimeType;
             this.key = uri.toString() + "@" + timestamp;
