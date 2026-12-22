@@ -14,13 +14,18 @@ import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.content.res.Resources;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.net.Uri;
 import android.inputmethodservice.InputMethodService;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Debug;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Message;
+import android.util.Size;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
@@ -86,9 +91,13 @@ import helium314.keyboard.latin.utils.ToolbarMode;
 import helium314.keyboard.settings.SettingsActivity2;
 import kotlin.Unit;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import androidx.annotation.NonNull;
@@ -123,7 +132,19 @@ public class LatinIME extends InputMethodService implements
 
     // TODO: Move these {@link View}s to {@link KeyboardSwitcher}.
     private SuggestionStripView mSuggestionStripView;
-    private ScreenshotSuggestionObserver mScreenshotSuggestionObserver;
+    private ClipboardManager mClipboardManager;
+    private final Handler mClipboardSuggestionHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService mClipboardImageExecutor = Executors.newSingleThreadExecutor(runnable -> {
+        final Thread thread = new Thread(runnable, "clipboard-image-thumbnail");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final ClipboardManager.OnPrimaryClipChangedListener mClipboardChangedListener =
+            this::onPrimaryClipChanged;
+    private long mLastPrimaryClipChangedAtMs;
+    private long mClipboardSuggestionRequestId;
+    private String mDismissedClipboardImageKey;
+    private String mShownClipboardImageKey;
 
     private RichInputMethodManager mRichImm;
     final KeyboardSwitcher mKeyboardSwitcher;
@@ -505,12 +526,10 @@ public class LatinIME extends InputMethodService implements
 
         loadSettings();
         mClipboardHistoryManager.onCreate();
-        mScreenshotSuggestionObserver = new ScreenshotSuggestionObserver(this,
-                (uri, thumbnail) -> {
-                    if (hasSuggestionStripView()) {
-                        mSuggestionStripView.setScreenshotSuggestion(thumbnail, () -> commitScreenshot(uri));
-                    }
-                });
+        mClipboardManager = (ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
+        if (mClipboardManager != null) {
+            mClipboardManager.addPrimaryClipChangedListener(mClipboardChangedListener);
+        }
         mHandler.onCreate();
         mReceiver.register(this);
 
@@ -627,10 +646,12 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onDestroy() {
-        if (mScreenshotSuggestionObserver != null) {
-            mScreenshotSuggestionObserver.close();
-            mScreenshotSuggestionObserver = null;
+        if (mClipboardManager != null) {
+            mClipboardManager.removePrimaryClipChangedListener(mClipboardChangedListener);
+            mClipboardManager = null;
         }
+        mClipboardSuggestionRequestId++;
+        mClipboardImageExecutor.shutdownNow();
         mClipboardHistoryManager.onDestroy();
         mDictionaryFacilitator.closeDictionaries();
         mSettings.onDestroy();
@@ -921,7 +942,7 @@ public class LatinIME extends InputMethodService implements
                 mSuggestionStripView.setToolbarVisibility(true);
             }
         }
-        updateScreenshotSuggestion();
+        refreshClipboardImageSuggestion();
 
         mainKeyboardView.setMainDictionaryAvailability(mDictionaryFacilitator.hasAtLeastOneInitializedMainDictionary());
         mainKeyboardView.setKeyPreviewPopupEnabled(currentSettingsValues.mKeyPreviewPopupOn);
@@ -962,8 +983,10 @@ public class LatinIME extends InputMethodService implements
 
     void onFinishInputViewInternal(final boolean finishingInput) {
         super.onFinishInputView(finishingInput);
-        if (mScreenshotSuggestionObserver != null) {
-            mScreenshotSuggestionObserver.stop();
+        mClipboardSuggestionRequestId++;
+        mShownClipboardImageKey = null;
+        if (hasSuggestionStripView()) {
+            mSuggestionStripView.clearClipboardImageSuggestion();
         }
         Log.i(TAG, "onFinishInputView");
         cleanupInternalStateForFinishInput();
@@ -977,43 +1000,168 @@ public class LatinIME extends InputMethodService implements
         mKeyboardActionListener.resetMetaState();
     }
 
-    private void updateScreenshotSuggestion() {
-        if (mScreenshotSuggestionObserver == null) return;
-        if (KtxKt.prefs(this).getBoolean(
-                Settings.PREF_SUGGEST_RECENT_SCREENSHOTS,
-                Defaults.PREF_SUGGEST_RECENT_SCREENSHOTS)) {
-            mScreenshotSuggestionObserver.start();
-        } else {
-            mScreenshotSuggestionObserver.stop();
+    private void onPrimaryClipChanged() {
+        mClipboardSuggestionHandler.post(() -> {
+            mLastPrimaryClipChangedAtMs = System.currentTimeMillis();
+            mDismissedClipboardImageKey = null;
+            refreshClipboardImageSuggestion();
+        });
+    }
+
+    private void refreshClipboardImageSuggestion() {
+        if (!hasSuggestionStripView()) return;
+
+        final long requestId = ++mClipboardSuggestionRequestId;
+        final ClipboardImage image = getFreshClipboardImage();
+        if (image == null || image.key.equals(mDismissedClipboardImageKey)) {
+            if (mShownClipboardImageKey != null) {
+                mShownClipboardImageKey = null;
+                mSuggestionStripView.clearClipboardImageSuggestion();
+                removeExternalSuggestions();
+            }
+            return;
+        }
+        if (mShownClipboardImageKey != null && !mShownClipboardImageKey.equals(image.key)) {
+            mShownClipboardImageKey = null;
+            mSuggestionStripView.clearClipboardImageSuggestion();
+            removeExternalSuggestions();
+        }
+
+        mClipboardImageExecutor.execute(() -> {
+            final Bitmap thumbnail;
+            try {
+                thumbnail = loadClipboardImageThumbnail(image.uri);
+            } catch (IOException | IllegalArgumentException | SecurityException e) {
+                android.util.Log.w(TAG, "Unable to load clipboard image thumbnail", e);
+                return;
+            }
+            if (thumbnail == null) {
+                android.util.Log.w(TAG, "Clipboard image thumbnail was empty");
+                return;
+            }
+            mClipboardSuggestionHandler.post(() -> {
+                if (requestId != mClipboardSuggestionRequestId
+                        || !isInputViewShown()
+                        || !hasSuggestionStripView()
+                        || image.key.equals(mDismissedClipboardImageKey)) {
+                    return;
+                }
+                mShownClipboardImageKey = image.key;
+                mSuggestionStripView.setClipboardImageSuggestion(
+                        thumbnail,
+                        () -> commitClipboardImage(image),
+                        () -> dismissClipboardImageSuggestion(image.key));
+            });
+        });
+    }
+
+    @Nullable
+    private ClipboardImage getFreshClipboardImage() {
+        if (mClipboardManager == null) return null;
+        final ClipData clip;
+        try {
+            clip = mClipboardManager.getPrimaryClip();
+        } catch (IllegalArgumentException | SecurityException e) {
+            android.util.Log.w(TAG, "Unable to read primary clipboard clip", e);
+            return null;
+        }
+        if (clip == null || clip.getItemCount() == 0) return null;
+
+        final ClipDescription description = clip.getDescription();
+        long timestamp = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? description.getTimestamp()
+                : 0L;
+        if (timestamp <= 0L) timestamp = mLastPrimaryClipChangedAtMs;
+        final long ageMs = System.currentTimeMillis() - timestamp;
+        if (timestamp <= 0L || ageMs < 0L || ageMs > TimeUnit.MINUTES.toMillis(2)) return null;
+
+        for (int i = 0; i < clip.getItemCount(); i++) {
+            final Uri uri = clip.getItemAt(i).getUri();
+            if (uri == null) continue;
+            String mimeType = null;
+            try {
+                mimeType = getContentResolver().getType(uri);
+            } catch (IllegalArgumentException | SecurityException e) {
+                android.util.Log.w(TAG, "Unable to resolve clipboard image MIME type", e);
+            }
+            if (!description.hasMimeType("image/*")
+                    && (mimeType == null || !mimeType.startsWith("image/"))) {
+                continue;
+            }
+            if (mimeType == null || !mimeType.startsWith("image/")) {
+                for (int mimeIndex = 0; mimeIndex < description.getMimeTypeCount(); mimeIndex++) {
+                    final String clipMimeType = description.getMimeType(mimeIndex);
+                    if (clipMimeType.startsWith("image/") && !"image/*".equals(clipMimeType)) {
+                        mimeType = clipMimeType;
+                        break;
+                    }
+                }
+            }
+            if (mimeType == null || !mimeType.startsWith("image/")) mimeType = "image/*";
+            return new ClipboardImage(uri, mimeType, timestamp);
+        }
+        return null;
+    }
+
+    @Nullable
+    private Bitmap loadClipboardImageThumbnail(final Uri uri) throws IOException {
+        final int thumbnailSize = Math.max(1,
+                (int)(48 * getResources().getDisplayMetrics().density));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            return getContentResolver().loadThumbnail(uri, new Size(thumbnailSize, thumbnailSize), null);
+        }
+
+        final BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (InputStream stream = getContentResolver().openInputStream(uri)) {
+            if (stream == null) return null;
+            BitmapFactory.decodeStream(stream, null, bounds);
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+        final int sampleSize = Math.max(1,
+                Math.min(bounds.outWidth / thumbnailSize, bounds.outHeight / thumbnailSize));
+        final BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inSampleSize = sampleSize;
+        try (InputStream stream = getContentResolver().openInputStream(uri)) {
+            return stream == null ? null : BitmapFactory.decodeStream(stream, null, options);
         }
     }
 
-    private void commitScreenshot(final Uri uri) {
+    private void commitClipboardImage(final ClipboardImage image) {
         final EditorInfo editorInfo = getCurrentInputEditorInfo();
-        if (editorInfo == null) return;
-
-        String mimeType = "image/*";
-        try {
-            final String resolvedMimeType = getContentResolver().getType(uri);
-            if (resolvedMimeType != null) {
-                mimeType = resolvedMimeType;
-            }
-        } catch (SecurityException e) {
-            android.util.Log.w(TAG, "Screenshot access was revoked before insertion", e);
+        if (editorInfo == null) {
+            android.util.Log.w(TAG, "Cannot commit clipboard image without an active input field");
+            dismissClipboardImageSuggestion(image.key);
+            return;
         }
-
         final ClipDescription description = new ClipDescription(
-                getString(R.string.screenshot_suggestion_label),
-                new String[] { mimeType });
-        final InputContentInfoCompat content = new InputContentInfoCompat(uri, description, null);
-        if (mInputLogic.mConnection.commitContent(content, editorInfo)) return;
+                getString(R.string.clipboard_image_suggestion_label),
+                new String[] { image.mimeType });
+        final InputContentInfoCompat content = new InputContentInfoCompat(image.uri, description, null);
+        if (!mInputLogic.mConnection.commitContent(content, editorInfo)) {
+            android.util.Log.w(TAG, "Active input field did not accept the clipboard image");
+        }
+        dismissClipboardImageSuggestion(image.key);
+    }
 
-        final ClipboardManager clipboard =
-                (ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
-        if (clipboard != null) {
-            clipboard.setPrimaryClip(new ClipData(description, new ClipData.Item(uri)));
-        } else {
-            android.util.Log.w(TAG, "Clipboard service unavailable for screenshot fallback");
+    private void dismissClipboardImageSuggestion(final String key) {
+        mDismissedClipboardImageKey = key;
+        mShownClipboardImageKey = null;
+        mClipboardSuggestionRequestId++;
+        if (hasSuggestionStripView()) {
+            mSuggestionStripView.clearClipboardImageSuggestion();
+        }
+    }
+
+    private static final class ClipboardImage {
+        final Uri uri;
+        final String mimeType;
+        final String key;
+
+        ClipboardImage(final Uri uri, final String mimeType, final long timestamp) {
+            this.uri = uri;
+            this.mimeType = mimeType;
+            this.key = uri.toString() + "@" + timestamp;
         }
     }
 
