@@ -198,11 +198,12 @@ class ScreenshotSuggestionObserver(
                     Manifest.permission.READ_MEDIA_IMAGES to null
                 else -> Manifest.permission.READ_EXTERNAL_STORAGE to null
             }
+            val optionalPermission = requiredPermission.second
             return ContextCompat.checkSelfPermission(context, requiredPermission.first) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED ||
-                (requiredPermission.second != null && ContextCompat.checkSelfPermission(
+                (optionalPermission != null && ContextCompat.checkSelfPermission(
                     context,
-                    requiredPermission.second,
+                    optionalPermission,
                 ) == android.content.pm.PackageManager.PERMISSION_GRANTED)
         }
 
