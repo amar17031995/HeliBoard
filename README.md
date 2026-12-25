@@ -1,7 +1,16 @@
 # HeliBoard
 HeliBoard is a privacy-conscious and customizable open-source keyboard, based on AOSP / OpenBoard.
 Does not use internet permission, and thus is 100% offline.
+✨ Exclusive Features Added in This Build (AMAR4DMAX Edition)
 
+• 🌈 Complete RGB Border Lighting Studio:
+	• 11 Dynamic Lighting Effects: Includes Fire & Plasma, Aurora Wave, Laser Crosshair, Starlight Sparkle, Breathing Pulse, Wave, and Rainbow.
+	• Full Customization Control: Customize color palettes (Cyberpunk, Ocean Blue, Emerald, etc.), animation speed, glow intensity, border thickness, opacity, and active border area.
+	• Interactive Touch & Live Preview: Features Per-key RGB glow, touch-reactive ripples, and a real-time preview box inside settings.
+• 📸 Quick Screenshot Preview:
+	• Displays a smart miniature preview icon directly on the keyboard toolbar right after taking a screenshot for instant access and sharing.
+• 🔤 Custom Font Loader:
+	• Import and apply your own custom font files directly to the keyboard interface.
 [<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" alt="Get it on F-Droid" height="80">](https://f-droid.org/packages/helium314.keyboard/)
 [<img src="https://user-images.githubusercontent.com/663460/26973090-f8fdc986-4d14-11e7-995a-e7c5e79ed925.png" alt="Get APK from GitHub" height="80">](https://github.com/HeliBorg/HeliBoard/releases/latest)
 [<img src="https://gitlab.com/IzzyOnDroid/repo/-/raw/master/assets/IzzyOnDroid.png" alt="Get it on IzzyOnDroid" height="80">](https://apt.izzysoft.de/fdroid/index/apk/helium314.keyboard)
